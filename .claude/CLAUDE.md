@@ -4,27 +4,30 @@ A Claude Code mod in TypeScript. Claude Code loads `src/index.ts` directly throu
 
 ## Layout
 
-| Path               | What it is                                                                           |
-| ------------------ | ------------------------------------------------------------------------------------ |
-| `src/core/`        | Plain logic with no `claude-code` import, covered by property and mutation tests     |
-| `src/mod/`         | Thin hooks that connect events and state to `src/core`                               |
-| `agents/`          | Agents the plugin ships, one Markdown file each                                      |
-| `types/index.d.ts` | The `$.state` values the mod declares                                                |
-| `vendor/`          | Claude Code's mod type declarations, matching the locked `@anthropic-ai/claude-code` |
-| `specs/`           | Vitest and fast-check specs for `src/core`                                           |
-| `tests/`           | Mod tests that `claude plugin test` runs                                             |
-| `.github/tests/`   | Vitest specs for the CI scripts and Claude Code hooks                                |
+| Path                | What it is                                                                                 |
+| ------------------- | ------------------------------------------------------------------------------------------ |
+| `src/core/`         | Plain logic with no `claude-code` import, covered by property and mutation tests           |
+| `src/core/context/` | How full the context is, what to say about it, and which tool results to clear             |
+| `src/core/memory/`  | What survives a compaction: the checkpoint, the user's messages and the recap              |
+| `src/core/usage/`   | The counts behind `/recontext`                                                             |
+| `src/mod/`          | Thin hooks. `hooks.ts` wires the events, and each other file owns the state of one concern |
+| `agents/`           | Agents the plugin ships, one Markdown file each                                            |
+| `types/index.d.ts`  | The `$.state` values the mod declares                                                      |
+| `vendor/`           | Claude Code's mod type declarations, matching the locked `@anthropic-ai/claude-code`       |
+| `specs/`            | Vitest and fast-check specs for `src/core`                                                 |
+| `tests/`            | Mod tests that `claude plugin test` runs                                                   |
+| `.github/tests/`    | Vitest specs for the CI scripts and Claude Code hooks                                      |
 
-## How a nudge and a trim work
+## How it works
 
-1. `src/mod/watch.ts` holds the hooks on prompts, turns and tool calls. Claude Code allows one hook per event without a matcher, so new behaviour on these events goes there. `src/mod/nudge.ts` decides whether to add a nudge.
-2. `src/mod/tools.ts` answers the three tools. `trim` and `compact` only record a pending action, because Claude Code refuses to compact while a turn runs.
-3. `src/mod/relief.ts` runs the pending action just after the turn ends, then submits a prompt that resumes the agent. Starting any other turn clears the pending action.
-4. A trim is a compaction that this mod answers itself: its `session.compact` hook returns the same messages with old results replaced, so no summary is written.
-5. `src/mod/record.ts` saves what the user typed, picked or refused, and marks the checkpoint outdated once other work follows it. After a compaction, `src/mod/relief.ts` puts back what was lost.
-6. `src/mod/ledger.ts` keeps the counts that `/recontext` shows in `$.store`, shared by all sessions.
+1. `src/mod/hooks.ts` holds every hook on a turn, a prompt, a tool call and a compaction. Claude Code allows one hook per event without a matcher, so new behavior on these events goes there.
+2. After each tool call in the main conversation, `src/mod/context.ts` measures the context and may add a nudge behind the result. `src/mod/recording.ts` saves what the user picked or refused, and marks the checkpoint outdated.
+3. `src/mod/tools.ts` answers the three tools. `trim` and `compact` only queue an action, because Claude Code refuses to compact while a turn runs.
+4. When the session goes idle, `src/mod/actions.ts` starts the queued action, asks for a compaction and then resumes the agent. An action is `queued`, then `running`. A prompt from the user or an interrupted turn cancels it in either state.
+5. The compaction hook knows its own request by `next.origin`. It answers a trim itself, with the old results cleared and no summary written. Every other compaction gets a summary, and `src/mod/memory.ts` puts back what was lost.
+6. `src/mod/counts.ts` keeps the counts that `/recontext` shows in `$.store`, shared by all sessions.
 
-All `$.state` access lives in `src/mod/state.ts`, because the validator needs each atom in the file that reads it.
+Each atom lives in the one file that reads and changes it, because the validator needs that.
 
 ## Commands
 

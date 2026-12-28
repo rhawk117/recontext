@@ -17,7 +17,7 @@ Percentages count towards the point where Claude Code compacts by itself, not th
 - **`trim`** clears old tool results without a model call. The last 10 messages with results, every error, all messages and anything Claude names stay.
 - **`compact`** saves a checkpoint and compacts. Claude can call it at any size, and does best between separate pieces of work.
 
-`trim` and `compact` run when Claude ends its turn, and then Claude is resumed with its own next step. `trim` refuses below the first level. If you send a message first or press Esc, the queued action is dropped.
+`trim` and `compact` run once Claude has ended its turn and no background agent is working. Then Claude is resumed. `trim` refuses below the first level. If you send a message first or press Esc, or something else compacts the conversation, the queued action is dropped.
 
 ## Claude's search agent
 

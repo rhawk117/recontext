@@ -64,7 +64,7 @@ No study tested this mod, and almost none used current Claude models. Most ran o
 | `facts` asks for decisions with their reasons                                | Near     | After compaction an agent kept its direction in 13 of 35 runs with a summary and 24 of 35 with a tool that keeps its own words and lets it look the rest up [12]                                                                                                        | One session, one model, the authors' own tool                                                |
 | Each checkpoint replaces the last                                            | None     | Against it: one agent that rewrote its whole memory shrank it from 18,282 to 122 tokens and lost accuracy [13]                                                                                                                                                          | Kept so that a limit the user lifts can go away                                              |
 | `state` asks for the command or file that proves each part                   | Report   | Claude Code once summarized a killed job as confirmed while its log held 11 errors, and the next session believed it [23]                                                                                                                                               | One case, no fix tested                                                                      |
-| Resume with the agent's own next step                                        | Platform | Ending the turn is the only way to compact, so something has to start the next one                                                                                                                                                                                      |                                                                                              |
+| Resume the agent after a trim or compaction                                  | Platform | Ending the turn is the only way to compact, so something has to start the next one                                                                                                                                                                                      |                                                                                              |
 
 ## How the nudge is worded
 
@@ -122,7 +122,8 @@ All ran on 24 December 2026 with Claude subagents in place of a real session. Th
 
 - `trim` and `compact` are missing from `claude -p` runs, because ending the turn ends the run.
 - The tools load up front, because Claude reads a deferred tool's description only after searching for it.
-- A new message from you cancels a queued action. This is a safety choice, not a research one.
+- `trim` and `compact` wait until the session is idle, because Claude Code refuses to compact while a turn runs. A session with a background agent at work is not idle.
+- A new message from you, an interrupted turn, or a compaction that something else started drops a queued action. This is a safety choice, not a research one.
 
 ## What the evidence changed
 
