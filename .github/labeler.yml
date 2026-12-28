@@ -1,0 +1,60 @@
+core:
+    - changed-files:
+          - any-glob-to-any-file:
+                - src/core/**
+
+mod:
+    - changed-files:
+          - any-glob-to-any-file:
+                - src/index.ts
+                - src/mod/**
+                - types/**
+                - vendor/**
+                - hooks/**
+                - .claude-plugin/**
+
+tests:
+    - changed-files:
+          - any-glob-to-any-file:
+                - specs/**
+                - tests/**
+                - .github/tests/**
+                - vitest.config.ts
+                - stryker.config.json
+
+tooling:
+    - changed-files:
+          - any-glob-to-any-file:
+                - .editorconfig
+                - .markdownlint-cli2.jsonc
+                - .oxlintrc.json
+                - .pre-commit-config.yaml
+                - .prettierignore
+                - .prettierrc.json
+                - .shellcheckrc
+                - '**/tsconfig*.json'
+                - Makefile
+
+github:
+    - changed-files:
+          - any-glob-to-any-file:
+                - .github/**
+
+claude-config:
+    - changed-files:
+          - any-glob-to-any-file:
+                - .claude/**
+
+docs:
+    - changed-files:
+          - any-glob-to-any-file:
+                - '**/*.md'
+
+supply-chain:
+    - changed-files:
+          - any-glob-to-any-file:
+                - package.json
+                - bun.lock
+                - bunfig.toml
+                - .node-version
+                - .github/dependabot.yml
