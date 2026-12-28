@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="236" viewBox="0 0 800 236" role="img" aria-labelledby="t d" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+    <title id="t">Runs that passed every check after seven compactions</title>
+    <desc id="d">With recontext 87%, 131 of 150 runs. Stock Claude Code 65%, 77 of 119 runs.</desc>
+    <rect x="0.5" y="0.5" width="799" height="235" rx="8" fill="#0d1117" stroke="#30363d"/>
+    <text x="28" y="42" font-size="19" font-weight="600" fill="#efefef">Runs that passed every check after seven compactions</text>
+    <text x="28" y="66" font-size="14" fill="#9c9c9c">Haiku 5.5, 100k window, rules given in the first message</text>
+    <text x="176" y="113" font-size="15" text-anchor="end" font-weight="600" fill="#efefef">With recontext</text>
+    <path d="M190 96h450.1a4 4 0 0 1 4 4v16a4 4 0 0 1 -4 4h-450.1z" fill="#338ced"/>
+    <text x="654.1" y="115" font-size="19" font-weight="600" fill="#efefef">87%</text>
+    <text x="176" y="157" font-size="15" text-anchor="end" fill="#efefef">Stock Claude Code</text>
+    <path d="M190 140h332.5a4 4 0 0 1 4 4v16a4 4 0 0 1 -4 4h-332.5z" fill="#6b7178"/>
+    <text x="536.5" y="159" font-size="19" font-weight="600" fill="#efefef">65%</text>
+    <path d="M190 86V174" stroke="#474747" stroke-width="1"/>
+    <text x="28" y="210" font-size="13" fill="#9c9c9c">131 of 150 runs against 77 of 119, p &lt; 0.001, five versions of recontext pooled</text>
+</svg>
