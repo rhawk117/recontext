@@ -28,7 +28,10 @@ const announcedLevel: Atom<FillLevel> = atom(
     'calm',
 );
 
-const hintedAt: Atom<number> = atom({ plugin: 'recontext', key: 'hintedAt' }, 0);
+const hintedAt: Atom<number> = atom(
+    { plugin: 'recontext', key: 'hintedAt' },
+    0,
+);
 
 export async function setCanResume(
     $: EngineInterface,
