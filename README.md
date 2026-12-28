@@ -2,10 +2,10 @@
 
 A Claude Code mod that nudges Claude as its context window fills and gives it tools to do something about it. Claude gets one nudge per level, right behind a tool result, saying what to do next.
 
-| Level   | Default | What Claude is told                                                                                        |
-| ------- | ------- | ---------------------------------------------------------------------------------------------------------- |
-| Trim    | 70%     | Save a checkpoint and clear old tool results. If that would free under 40% of the context, compact instead |
-| Compact | 85%     | Finish the current step, then compact with a checkpoint                                                    |
+| Level   | Default | What Claude is told                                                                                                 |
+| ------- | ------- | ------------------------------------------------------------------------------------------------------------------- |
+| Trim    | 70%     | Save a checkpoint and clear old tool results. If that would free under 40% of the context, only save the checkpoint |
+| Compact | 85%     | Finish the current step, then compact with a checkpoint                                                             |
 
 Percentages count towards the point where Claude Code compacts by itself, not the whole window. On a 1M model that point is about 367k tokens by default, so the levels fall near 257k and 312k.
 
@@ -15,11 +15,19 @@ Percentages count towards the point where Claude Code compacts by itself, not th
 
 - **`checkpoint`** saves the goal, your constraints, the state, the facts a summary would lose and the next step. The latest one goes back into the conversation word for word after any compaction, including automatic ones and `/compact`.
 - **`trim`** clears old tool results without a model call. The last 10 messages with results, every error, all messages and anything Claude names stay.
-- **`compact`** saves a checkpoint and compacts.
+- **`compact`** saves a checkpoint and compacts. It refuses below the second level, because compacting early costs more and can lower success.
 
-`trim` and `compact` run when Claude ends its turn, and then Claude is resumed with its own next step. Both refuse below the first level. If you send a message first or press Esc, the queued action is dropped.
+`trim` and `compact` run when Claude ends its turn, and then Claude is resumed with its own next step. `trim` refuses below the first level. If you send a message first or press Esc, the queued action is dropped.
 
-The mod also tells every compaction to keep your limits and corrections in your own words.
+## Your messages survive compaction
+
+The mod saves what you type and puts it back word for word after every compaction, including automatic ones and `/compact`. Messages the compaction already kept are not repeated. Slash commands, and messages from other agents and plugins, are not saved.
+
+A message over 4,000 characters keeps its first and last 2,000. Past 40,000 characters in total, the oldest messages go first. Both cuts are marked. Answers you pick in a question dialog are tool results, so they are not saved.
+
+Claude is also told that old tool output is gone and should be checked again. Every compaction gets an instruction to keep your limits and corrections in your own words.
+
+## Headless runs
 
 In `claude -p` runs Claude gets only `checkpoint`, because ending the turn there would end the run.
 
