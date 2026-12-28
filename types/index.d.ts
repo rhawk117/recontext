@@ -19,6 +19,10 @@ declare module 'claude-code' {
                   }
                 | { readonly kind: 'compact'; readonly next: string }
                 | null;
+            words: {
+                readonly texts: readonly string[];
+                readonly dropped: number;
+            };
         };
     }
 }

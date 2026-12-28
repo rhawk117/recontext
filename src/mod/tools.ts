@@ -36,7 +36,7 @@ const CHECKPOINT_PROPERTIES = {
     state: {
         type: 'string',
         description:
-            'What is done and verified, and the exact change each unfinished edit still needs.',
+            'What is done, the command or file that proves each part of it, and the exact change each unfinished edit still needs.',
     },
     facts: {
         type: 'array',
@@ -74,7 +74,7 @@ async function registerCheckpoint($: EngineInterface): Promise<void> {
     await $.tool.register({
         name: 'checkpoint',
         description:
-            'Save your working state outside the context window. The latest checkpoint is put back word for word after any compaction. Each one replaces the last.',
+            "Save your working state outside the context window. The latest checkpoint is put back word for word after any compaction, beside the user's own messages. Each one replaces the last.",
         inputSchema: CHECKPOINT_SCHEMA,
         isDeferred: false,
     });
@@ -91,7 +91,7 @@ async function registerRoomTools($: EngineInterface): Promise<void> {
     await $.tool.register({
         name: 'compact',
         description:
-            'Save a checkpoint and compact the conversation at a moment you choose. Runs when your turn ends, then resumes you with the checkpoint restored.',
+            "Save a checkpoint and compact the conversation at a moment you choose. Runs when your turn ends, then resumes you with the checkpoint and the user's own messages put back.",
         inputSchema: CHECKPOINT_SCHEMA,
         isDeferred: false,
     });
