@@ -1,7 +1,7 @@
-import { describe, expect, mock, test } from 'claude-code/testing';
+import { describe, expect, test } from 'claude-code/testing';
+import type { Plugin } from 'claude-code/testing';
 import type { On, SessionMessage } from 'claude-code';
 
-const SETTLED_MS = 1000;
 const LONG_RESULT = 'x'.repeat(40_000);
 
 const CHECKPOINT = {
@@ -17,6 +17,12 @@ const FINISHED_TURN = {
     answer: '',
     durationMs: 0,
     isAborted: false,
+} as const;
+
+const INTERRUPTED_TURN = {
+    ...FINISHED_TURN,
+    reason: 'aborted',
+    isAborted: true,
 } as const;
 
 interface Host {
@@ -69,6 +75,7 @@ function fakeHost(on: On, tokens: number): Host {
     on('tool.call', () => ({ result: 'ok' }));
     on('turn.start', (_api, e) => ({ turnId: e.turnId }));
     on('turn.complete', () => ({ text: '' }));
+    on('session.state', (_api, e) => ({ status: e.status }));
     on('ui.toast', () => ({ value: undefined }));
     on('prompt.submit', (_api, e) => {
         prompts.push(e.text);
@@ -80,8 +87,8 @@ function fakeHost(on: On, tokens: number): Host {
 
         return next(e);
     });
-    on('session.compact', (_api, e) => {
-        summarized.push(e.trigger);
+    on('session.compact', (_api, e, next) => {
+        summarized.push(next.origin.plugin);
 
         return { messages: e.messages };
     });
@@ -95,7 +102,22 @@ const SESSION = {
     cwd: '/work',
 } as const;
 
-const OPTIONS = { options: { keepRecent: 1 } };
+const TRANSCRIPT_SOURCE: Plugin = {
+    name: 'transcript-source',
+    tier: 'prepend',
+    register(on) {
+        on('session.compact', async ($, e, next) => {
+            const messages = await $.session.messages();
+
+            return next({ ...e, messages });
+        });
+    },
+};
+
+const OPTIONS = {
+    plugins: [TRANSCRIPT_SOURCE],
+    options: { keepRecent: 1 },
+};
 
 describe('recontext', () => {
     test('nudges once per level, behind the tool result', async ($, on) => {
@@ -122,7 +144,6 @@ describe('recontext', () => {
         'trims without a summary and resumes the agent',
         OPTIONS,
         async ($, on) => {
-            const clock = mock.clock(on);
             const host = fakeHost(on, 75_000);
 
             await $.session.start(SESSION);
@@ -131,7 +152,7 @@ describe('recontext', () => {
                 next: 'Patch auth.ts',
             });
             await $.turn.complete(FINISHED_TURN);
-            await clock.advance(SETTLED_MS);
+            await $.session.state({ status: 'idle' });
 
             expect(host.summarized).toEqual([]);
             expect(host.prompts).toEqual([
@@ -140,29 +161,45 @@ describe('recontext', () => {
         },
     );
 
-    test('compacts, restores the checkpoint and resumes', async ($, on) => {
-        const clock = mock.clock(on);
+    test(
+        'compacts, restores the checkpoint and resumes',
+        OPTIONS,
+        async ($, on) => {
+            const host = fakeHost(on, 90_000);
+
+            await $.session.start(SESSION);
+            await $.tool.call({
+                tool: 'mcp__recontext__compact',
+                ...CHECKPOINT,
+            });
+            await $.turn.complete(FINISHED_TURN);
+            await $.session.state({ status: 'idle' });
+
+            expect(host.summarized).toEqual(['recontext']);
+            expect(host.notes.join('')).toContain('Mocking the clock failed');
+            expect(host.prompts).toHaveLength(1);
+        },
+    );
+
+    test('drops a queued compaction when the turn is interrupted', async ($, on) => {
         const host = fakeHost(on, 90_000);
 
         await $.session.start(SESSION);
         await $.tool.call({ tool: 'mcp__recontext__compact', ...CHECKPOINT });
-        await $.turn.complete(FINISHED_TURN);
-        await clock.advance(SETTLED_MS);
+        await $.turn.complete(INTERRUPTED_TURN);
+        await $.session.state({ status: 'idle' });
 
-        expect(host.summarized).toEqual(['plugin']);
-        expect(host.notes.join('')).toContain('Mocking the clock failed');
-        expect(host.prompts).toHaveLength(1);
+        expect([host.summarized, host.prompts]).toEqual([[], []]);
     });
 
     test('drops a queued compaction when the user speaks first', async ($, on) => {
-        const clock = mock.clock(on);
         const host = fakeHost(on, 90_000);
 
         await $.session.start(SESSION);
         await $.tool.call({ tool: 'mcp__recontext__compact', ...CHECKPOINT });
         await $.turn.complete(FINISHED_TURN);
         await $.turn.start({ text: 'wait', turnId: 'turn-2' });
-        await clock.advance(SETTLED_MS);
+        await $.session.state({ status: 'idle' });
 
         expect([host.summarized, host.prompts]).toEqual([[], []]);
     });

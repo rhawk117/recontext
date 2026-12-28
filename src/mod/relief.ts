@@ -13,7 +13,7 @@ import type { TrimOptions } from '../core/transcript';
 import { planTrim } from './gauge';
 import { readPending, readSavedCheckpoint, writePending } from './state';
 
-const TURN_SETTLES_MS = 250;
+const PLUGIN = 'recontext';
 
 const COMPACT_INSTRUCTIONS =
     "The agent's own checkpoint is restored word for word after this summary, so spend the summary on what a checkpoint leaves out: every request and correction from the user, the reasons behind decisions, exact error messages, and the files changed so far.";
@@ -106,13 +106,17 @@ async function restoreCheckpoint($: EngineInterface): Promise<void> {
 
 export function registerRelief(on: On, settings: Settings): void {
     on('turn.complete', async ($, e, next) => {
-        if (e.agentId == null && e.reason === 'answer') {
-            $.clock.after(TURN_SETTLES_MS, () => {
-                runPending($, settings).catch((error: unknown) => {
-                    $.ui.log(describeError(error));
-                });
-            });
+        if (e.agentId == null && e.reason !== 'answer') {
+            await writePending($, null);
         }
+
+        return next(e);
+    });
+
+    on('session.state', { status: 'idle' }, async ($, e, next) => {
+        await runPending($, settings).catch((error: unknown) => {
+            $.ui.log(describeError(error));
+        });
 
         return next(e);
     });
@@ -124,7 +128,7 @@ export function registerRelief(on: On, settings: Settings): void {
 
         const action = await readPending($);
 
-        if (e.trigger === 'plugin' && action?.kind === 'trim') {
+        if (next.origin.plugin === PLUGIN && action?.kind === 'trim') {
             const { keepRecent } = settings;
             const options = { keepRecent, keep: action.keep };
 
@@ -139,7 +143,7 @@ export function registerRelief(on: On, settings: Settings): void {
 
         return compacted;
     }).catch((_api, e, next) =>
-        next.called || e.trigger !== 'plugin'
+        next.called || next.origin.plugin !== PLUGIN
             ? next(e)
             : { skip: 'recontext could not prepare it' },
     );
