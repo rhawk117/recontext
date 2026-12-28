@@ -15,6 +15,7 @@ import {
     recordRefusal,
     startsTurn,
 } from './recording';
+import { markUsed } from './tool_loading';
 
 interface BatchCall {
     readonly tool_name: string;
@@ -55,6 +56,11 @@ async function followStep(
 
 function registerTurnHooks(on: On, settings: Settings): void {
     on('classic.PostToolBatch', async ($, e, next) => {
+        markUsed(
+            $,
+            e.tool_calls.map((call) => call.tool_name),
+        );
+
         if (e.agent_id != null) {
             return next(e);
         }

@@ -9,9 +9,10 @@ A Claude Code mod in TypeScript. Claude Code loads `src/index.ts` directly throu
 | `src/core/`         | Plain logic with no `claude-code` import, covered by property and mutation tests           |
 | `src/core/context/` | How full the context is, what to say about it, and which tool results to clear             |
 | `src/core/memory/`  | What survives a compaction: the checkpoint, the user's messages and the recap              |
-| `src/core/usage/`   | The counts behind `/recontext`                                                             |
+| `src/core/usage/`   | The counts behind `/recontext`, and which tools have gone unused                           |
 | `src/mod/`          | Thin hooks. `hooks.ts` wires the events, and each other file owns the state of one concern |
 | `agents/`           | Agents the plugin ships, one Markdown file each                                            |
+| `skills/`           | Skills the plugin ships, one folder each                                                   |
 | `types/index.d.ts`  | The `$.state` values the mod declares                                                      |
 | `vendor/`           | Claude Code's mod type declarations, matching the locked `@anthropic-ai/claude-code`       |
 | `specs/`            | Vitest and fast-check specs for `src/core`                                                 |
@@ -26,7 +27,8 @@ A Claude Code mod in TypeScript. Claude Code loads `src/index.ts` directly throu
 4. `src/mod/tools.ts` answers the three tools. `trim` and `compact` only queue an action, because Claude Code refuses to compact while a turn runs.
 5. When the session goes idle, `src/mod/actions.ts` starts the queued action, asks for a compaction and then resumes the agent. An action is `queued`, then `running`. A prompt from the user or an interrupted turn cancels it in either state, and one from another conversation is dropped.
 6. The compaction hook knows its own request by `next.origin`. It answers a trim itself, with the old results cleared and no summary written. Every other compaction gets a summary, and `src/mod/memory.ts` puts back what was lost.
-7. `src/mod/counts.ts` keeps the counts that `/recontext` shows in `$.store`, shared by all sessions.
+7. `src/mod/counts.ts` keeps the counts that `/recontext` shows, and `src/mod/tool_loading.ts` keeps the date each built-in tool was last used. Both live in `$.store`, shared by all sessions, and change through `src/mod/stored.ts`, which retries when another session wrote first.
+8. `src/mod/tool_loading.ts` answers `tool.describe` and puts an unused tool behind Claude Code's tool search. Only the names in `HOLDABLE_TOOLS` can be held back, so a new built-in tool stays loaded until someone adds it there.
 
 What the user said and the checkpoint live in atoms, because they must come back with the conversation. Everything else lives in the module, keyed by the time its session started.
 
@@ -49,7 +51,7 @@ What the user said and the checkpoint live in atoms, because they must come back
 ## Rules
 
 - Every design choice needs a row in `docs/evidence.md` with its source, its grade and its limits. When you add or change a threshold, a tool, a checkpoint field or nudge wording, look for studies on it first, including ones that argue against it, and open each source before quoting it.
-- A new skill or agent must beat a run without it. Give both the same task, write the answer key first, and record the result in `docs/evidence.md`, also when the idea fails.
+- A new skill or agent must beat a run without it. Give both the same task, write the answer key first, and record the result in `docs/evidence.md`, also when the idea fails. If the owner wants a skill that did not win, it gets `disable-model-invocation: true`, so that it costs nothing until called.
 - Add or upgrade a package only with `bun add -d`. `bunfig.toml` pins exact versions and waits 14 days after a release.
 - `userConfig` defaults live in `.claude-plugin/plugin.json` and `src/core/settings.ts`. A spec fails when they differ.
 - Commit with Conventional Commits.

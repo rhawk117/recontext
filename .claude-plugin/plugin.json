@@ -1,7 +1,7 @@
 {
     "name": "recontext",
     "version": "0.1.0",
-    "description": "Nudges Claude as its context window fills, and gives it tools to checkpoint, trim and compact its own context.",
+    "description": "Nudges Claude as its context window fills, gives it tools to checkpoint, trim and compact its own context, and holds back built-in tools nobody uses.",
     "author": {
         "name": "rhawk117"
     },
@@ -30,6 +30,13 @@
             "description": "How many of the newest messages holding tool results a trim leaves alone.",
             "default": 10,
             "min": 1
+        },
+        "unusedDays": {
+            "type": "number",
+            "title": "Hold back tools unused for",
+            "description": "Days without use after which a built-in tool stops loading up front. Claude can still find it. 0 turns this off.",
+            "default": 30,
+            "min": 0
         }
     }
 }
