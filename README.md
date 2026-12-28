@@ -47,6 +47,14 @@ Claude's latest checkpoint comes back too. If Claude worked on after saving it, 
 
 `/recontext` shows how often it trimmed and compacted across all your sessions, and how many cleared results Claude had to fetch again. If that share is high, raise `keepRecent`. Only counts are stored.
 
+## What it costs
+
+recontext hears about each step once, however many tools ran in it, and makes one free call to Claude Code. A finished turn costs nothing. [docs/evidence.md](docs/evidence.md#speed) has the measurements.
+
+## Team and Enterprise logins
+
+On a Team or Enterprise login, or a machine with managed settings, Claude Code does not run hooks on compactions or tool batches for mods you install yourself. There recontext gives no nudges, and `trim` would write a full summary. It works once your organization installs it.
+
 ## Headless runs
 
 In `claude -p` runs Claude gets only `checkpoint`, because ending the turn there would end the run.

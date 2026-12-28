@@ -43,9 +43,11 @@ A suppression comment needs a reason on the same line, and the suppression hook 
 2. Write every event name as a string literal in its `on` call. `[validate]`
 3. Pass `$` only to functions written with the `function` keyword at the top level of a file. `[validate]`
 4. Give every hook that can refuse an action (`tool.call`, `tool.check` and the like) a `.catch` that returns `next(e)`, so a bug in the mod never blocks the session. `[review]`
-5. Keep values that must survive a reload in `$.state` through an `atom`, and declare each one in `types/index.d.ts`. That file imports nothing, so repeat the shape there. `[tsc]` `[validate]`
-6. Change state in one `update` whose function decides from the current value. Reading, awaiting and then writing loses whatever another hook wrote in between. `[review]`
+5. Keep a value in `$.state` through an `atom` only when it must survive a reload or come back with the conversation, and declare it in `types/index.d.ts`. That file imports nothing, so repeat the shape there. Keep everything else in a module variable. Every read of an atom is a round trip. `[tsc]` `[validate]` `[review]`
+6. Change state in one step, decided from the current value: one `update` for an atom, one assignment for a variable. Reading, awaiting and then writing loses whatever another hook wrote in between. `[review]`
 7. Wait for the engine by hooking the event that says it is ready, such as `session.state`. Never wait with a timer. `[review]`
+8. Name the tool in every hook on `tool.call` or `tool.run`. A hook that may match every tool turns off background web fetches and the live output of server tools. `[review]`
+9. Await an engine call only when the hook's answer depends on it. Run independent calls together with `Promise.all`, and pass the rest to `runUnawaited`. Start a call that this mod's own hooks must see, such as `$.session.compact()`, before the hook returns. `[review]`
 
 </mods_api>
 
