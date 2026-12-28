@@ -2,10 +2,11 @@ import { fc, test } from '@fast-check/vitest';
 import { describe, expect } from 'vitest';
 
 import {
+    outdate,
     readCheckpoint,
-    readTexts,
     renderCheckpoint,
-} from '../src/core/checkpoint.ts';
+    renderLastingParts,
+} from '../../src/core/memory/checkpoint.ts';
 
 function text(): fc.Arbitrary<string> {
     return fc
@@ -51,16 +52,6 @@ describe('readCheckpoint', { tags: ['core', 'property'] }, () => {
     );
 });
 
-describe('readTexts', { tags: ['core', 'unit'] }, () => {
-    test('drops what is not text and trims the rest', () => {
-        expect(readTexts([' a ', 1, '', 'b'])).toEqual(['a', 'b']);
-    });
-
-    test('reads anything but a list as empty', () => {
-        expect(readTexts('src/a.ts')).toEqual([]);
-    });
-});
-
 describe('renderCheckpoint', { tags: ['core', 'unit'] }, () => {
     const checkpoint = {
         goal: 'Fix the login test',
@@ -96,5 +87,18 @@ describe('renderCheckpoint', { tags: ['core', 'unit'] }, () => {
         expect(renderCheckpoint(bare)).toBe(
             'Goal: Fix the login test\n\nState: Cause found\n\nNext: Patch auth.ts:42',
         );
+    });
+
+    test('has no lasting parts without constraints and facts', () => {
+        const bare = { ...checkpoint, constraints: [], facts: [] };
+
+        expect(renderLastingParts(bare)).toBe('');
+    });
+
+    test('stays saved, but no longer current, once work goes on', () => {
+        const saved = { checkpoint, isCurrent: true };
+
+        expect(outdate(saved)).toEqual({ checkpoint, isCurrent: false });
+        expect(outdate(null)).toBeNull();
     });
 });

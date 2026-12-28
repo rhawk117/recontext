@@ -1,18 +1,18 @@
 import { test } from '@fast-check/vitest';
 import { describe, expect } from 'vitest';
 
-import { isHigher, levelOf } from '../src/core/fill.ts';
-import type { Level } from '../src/core/fill.ts';
-import { DEFAULT_SETTINGS } from '../src/core/settings.ts';
-import { fill, settings } from './support/arbitraries.ts';
+import { findLevel, isHigher } from '../../src/core/context/fill.ts';
+import type { FillLevel } from '../../src/core/context/fill.ts';
+import { DEFAULT_SETTINGS } from '../../src/core/settings.ts';
+import { fill, settings } from '../support/arbitraries.ts';
 
-const LEVELS: readonly Level[] = ['calm', 'trim', 'compact'];
+const LEVELS: readonly FillLevel[] = ['calm', 'trim', 'compact'];
 
-function countBelow(level: Level): number {
+function countBelow(level: FillLevel): number {
     return LEVELS.filter((previous) => isHigher(level, previous)).length;
 }
 
-describe('levelOf', { tags: ['core', 'property'] }, () => {
+describe('findLevel', { tags: ['core', 'property'] }, () => {
     test.prop([fill(), settings()])(
         'counts how many thresholds the fill has reached',
         (current, chosen) => {
@@ -20,7 +20,7 @@ describe('levelOf', { tags: ['core', 'property'] }, () => {
             const thresholds = [chosen.trimPercent, chosen.compactPercent];
             const reached = thresholds.filter((limit) => percent >= limit);
 
-            expect(levelOf(current, chosen)).toBe(LEVELS[reached.length]);
+            expect(findLevel(current, chosen)).toBe(LEVELS[reached.length]);
         },
     );
 });
@@ -34,7 +34,7 @@ describe('levels', { tags: ['core', 'unit'] }, () => {
 
     test('are reached at their threshold, not past it', () => {
         const levels = [69, 70, 85].map((tokens) =>
-            levelOf({ tokens, limit: 100 }, DEFAULT_SETTINGS),
+            findLevel({ tokens, limit: 100 }, DEFAULT_SETTINGS),
         );
 
         expect(levels).toEqual(LEVELS);

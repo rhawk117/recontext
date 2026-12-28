@@ -1,20 +1,21 @@
 import { fc, test } from '@fast-check/vitest';
 import { describe, expect } from 'vitest';
 
+import { buildCallKey } from '../../src/core/usage/call_key.ts';
 import {
-    addEntry,
+    addCounts,
     describeCompaction,
     describeTrim,
-    fingerprint,
-    renderLedger,
-} from '../src/core/ledger.ts';
-import { usesOf } from './support/arbitraries.ts';
+    readCounts,
+    renderCounts,
+} from '../../src/core/usage/counts.ts';
+import { planOf } from '../support/arbitraries.ts';
 
 const KEYS = [
     'trims',
     'clearedResults',
     'clearedTokens',
-    'fetchedAgain',
+    'refetches',
     'chosenCompactions',
     'automaticCompactions',
     'manualCompactions',
@@ -28,12 +29,12 @@ function pair(): fc.Arbitrary<[number, number]> {
     return fc.tuple(fc.nat(), fc.nat());
 }
 
-describe('addEntry', { tags: ['core', 'property'] }, () => {
+describe('addCounts', { tags: ['core', 'property'] }, () => {
     test.prop([key(), pair()])(
         'adds to one count and leaves the others',
         (counted, [first, second]) => {
-            const before = addEntry(null, { [counted]: first });
-            const after = addEntry(before, { [counted]: second });
+            const before = readCounts({ [counted]: first });
+            const after = addCounts(before, { [counted]: second });
             const zeros = KEYS.map((name) => [name, 0] as const);
 
             expect(after).toEqual({
@@ -44,7 +45,7 @@ describe('addEntry', { tags: ['core', 'property'] }, () => {
     );
 });
 
-describe('ledger', { tags: ['core', 'unit'] }, () => {
+describe('counts', { tags: ['core', 'unit'] }, () => {
     const broken = [
         { name: 'nothing', stored: null },
         { name: 'text', stored: 'x' },
@@ -52,25 +53,29 @@ describe('ledger', { tags: ['core', 'unit'] }, () => {
     ];
 
     test.each(broken)('starts from zero with $name stored', ({ stored }) => {
-        expect(addEntry(stored, { trims: 1 }).trims).toBe(1);
+        expect(readCounts(stored).trims).toBe(0);
     });
 
     test('counts a trim', () => {
-        const trim = { messages: [], cleared: usesOf(3), tokens: 900 };
+        const plan = planOf(400, 500);
 
-        expect(describeTrim(trim)).toEqual({
+        expect(describeTrim(plan)).toEqual({
             trims: 1,
-            clearedResults: 3,
+            clearedResults: 2,
             clearedTokens: 900,
         });
     });
 
     test('counts each kind of compaction apart', () => {
-        const kinds = ['plugin', 'manual', 'auto'];
-
-        expect(kinds.map((kind) => describeCompaction(kind))).toEqual([
+        expect([
+            describeCompaction('plugin', true),
+            describeCompaction('manual', false),
+            describeCompaction('auto', false),
+            describeCompaction('plugin', false),
+        ]).toEqual([
             { chosenCompactions: 1 },
             { manualCompactions: 1 },
+            { automaticCompactions: 1 },
             { automaticCompactions: 1 },
         ]);
     });
@@ -85,26 +90,22 @@ describe('ledger', { tags: ['core', 'unit'] }, () => {
             path: 'src',
         };
 
-        expect(fingerprint({ tool: 'Grep', input })).toBe(
-            'Grep\npath=src\npattern=x',
-        );
-        expect(fingerprint({ tool: 'Grep', input: event })).toBe(
-            'Grep\npath=src\npattern=x',
-        );
+        expect(buildCallKey('Grep', input)).toBe('Grep\npath=src\npattern=x');
+        expect(buildCallKey('Grep', event)).toBe('Grep\npath=src\npattern=x');
     });
 
     test('reports the share fetched again', () => {
-        const stored = {
+        const counts = {
             trims: 3,
             clearedResults: 61,
             clearedTokens: 210_400,
-            fetchedAgain: 4,
+            refetches: 4,
             chosenCompactions: 5,
             automaticCompactions: 2,
             manualCompactions: 1,
         };
 
-        expect(renderLedger(stored)).toBe(
+        expect(renderCounts(counts)).toBe(
             [
                 'recontext, all sessions so far',
                 '',
@@ -116,6 +117,8 @@ describe('ledger', { tags: ['core', 'unit'] }, () => {
     });
 
     test('reports zero before the first trim', () => {
-        expect(renderLedger(null)).toContain('0 of 0 (0%)');
+        const none = readCounts(null);
+
+        expect(renderCounts(none)).toContain('0 of 0 (0%)');
     });
 });

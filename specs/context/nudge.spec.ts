@@ -1,19 +1,13 @@
 import { fc, test } from '@fast-check/vitest';
 import { describe, expect } from 'vitest';
 
-import { composeNudge, isHintDue, NEW_WORK } from '../src/core/nudge.ts';
-import { usesOf } from './support/arbitraries.ts';
+import {
+    composeNudge,
+    isNewWorkHintDue,
+    NEW_WORK_HINT,
+} from '../../src/core/context/nudge.ts';
 
-const SITUATION = {
-    fill: { tokens: 260_000, limit: 367_000 },
-    trim: { messages: [], cleared: usesOf(42), tokens: 120_000 },
-    canResume: true,
-};
-
-const LITTLE_TO_CLEAR = {
-    ...SITUATION,
-    trim: { messages: [], cleared: usesOf(1), tokens: 1000 },
-};
+const SITUATION = { canResume: true, isTrimWorthwhile: true };
 
 const HABITS =
     'From here on, read the part of a file you need, and give broad searches to the recontext:finder agent.';
@@ -31,21 +25,27 @@ function level(): fc.Arbitrary<'trim' | 'compact'> {
 
 describe('composeNudge', { tags: ['core', 'unit'] }, () => {
     test('suggests a checkpoint and a trim when it frees enough', () => {
-        expect(composeNudge('trim', SITUATION)).toBe(
+        expect(composeNudge({ ...SITUATION, level: 'trim' })).toBe(
             `Your context holds many old tool results. When the current step is done, save a checkpoint with mcp__recontext__checkpoint, then call mcp__recontext__trim. It clears those results, keeps your recent ones, every error and all messages, and resumes you straight after. ${HABITS} ${DEPTH}`,
         );
     });
 
     test('suggests only a checkpoint when a trim would free too little', () => {
-        expect(composeNudge('trim', LITTLE_TO_CLEAR)).toBe(CHECKPOINT);
+        expect(
+            composeNudge({
+                level: 'trim',
+                canResume: true,
+                isTrimWorthwhile: false,
+            }),
+        ).toBe(CHECKPOINT);
     });
 
     test('suggests compacting at the last level', () => {
-        expect(composeNudge('compact', SITUATION)).toBe(COMPACT);
+        expect(composeNudge({ ...SITUATION, level: 'compact' })).toBe(COMPACT);
     });
 
     test('leaves the choice to Claude when new work may start', () => {
-        expect(NEW_WORK).toBe(
+        expect(NEW_WORK_HINT).toBe(
             'If this request starts separate work, first call mcp__recontext__compact with this request as the goal. If it builds on the work so far, carry on.',
         );
     });
@@ -68,7 +68,7 @@ describe('composeNudge', { tags: ['core', 'unit'] }, () => {
     test.each(hintCases)(
         'hints at new work: $name',
         ({ tokens, last, due }) => {
-            expect(isHintDue(tokens, last)).toBe(due);
+            expect(isNewWorkHintDue(tokens, last)).toBe(due);
         },
     );
 });
@@ -77,7 +77,8 @@ describe('composeNudge', { tags: ['core', 'property'] }, () => {
     test.prop([level()])(
         'offers only a checkpoint when nobody can resume the turn',
         (reached) => {
-            const nudge = composeNudge(reached, {
+            const nudge = composeNudge({
+                level: reached,
                 ...SITUATION,
                 canResume: false,
             });
@@ -89,7 +90,11 @@ describe('composeNudge', { tags: ['core', 'property'] }, () => {
     test.prop([level(), fc.boolean()])(
         'gives no figures, whatever the situation',
         (reached, canResume) => {
-            const nudge = composeNudge(reached, { ...SITUATION, canResume });
+            const nudge = composeNudge({
+                level: reached,
+                ...SITUATION,
+                canResume,
+            });
 
             expect(nudge).not.toMatch(/\d/);
         },
