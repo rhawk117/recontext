@@ -21,21 +21,17 @@ export function fill(): fc.Arbitrary<Fill> {
 }
 
 export function settings(): fc.Arbitrary<Settings> {
-    const percent = fc.integer({ min: 1, max: 99 });
-    const percents = fc.uniqueArray(percent, { minLength: 3, maxLength: 3 });
+    const trimPercent = fc.integer({ min: 1, max: 98 });
     const keepRecent = fc.integer({ min: 1, max: 12 });
 
-    return fc.tuple(percents, keepRecent).map(([unsorted, recent]) => {
-        const [notice = 0, trim = 0, compact = 0] = unsorted.toSorted(
-            (left, right) => left - right,
-        );
+    return fc.tuple(trimPercent, keepRecent).chain(([trim, recent]) => {
+        const compactPercent = fc.integer({ min: trim + 1, max: 99 });
 
-        return {
-            noticePercent: notice,
+        return compactPercent.map((compact) => ({
             trimPercent: trim,
             compactPercent: compact,
             keepRecent: recent,
-        };
+        }));
     });
 }
 

@@ -8,18 +8,10 @@
     "license": "Apache-2.0",
     "types": "./types/index.d.ts",
     "userConfig": {
-        "noticePercent": {
-            "type": "number",
-            "title": "Notice at",
-            "description": "Percent of the auto-compaction point at which Claude is told to save a checkpoint.",
-            "default": 50,
-            "min": 1,
-            "max": 99
-        },
         "trimPercent": {
             "type": "number",
             "title": "Suggest trimming at",
-            "description": "Percent at which Claude is told to clear old tool results.",
+            "description": "Percent of the auto-compaction point at which Claude is told to checkpoint and clear old tool results.",
             "default": 70,
             "min": 1,
             "max": 99

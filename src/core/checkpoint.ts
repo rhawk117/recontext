@@ -1,8 +1,9 @@
 export interface Checkpoint {
     readonly goal: string;
+    readonly constraints: readonly string[];
     readonly state: string;
+    readonly facts: readonly string[];
     readonly next: string;
-    readonly keep: readonly string[];
 }
 
 export function readText(value: unknown): string | null {
@@ -34,20 +35,29 @@ export function readCheckpoint(
         return null;
     }
 
-    return { goal, state, next, keep: readTexts(input['keep']) };
+    return {
+        goal,
+        constraints: readTexts(input['constraints']),
+        state,
+        facts: readTexts(input['facts']),
+        next,
+    };
+}
+
+function renderList(title: string, items: readonly string[]): string[] {
+    const lines = items.map((item) => `- ${item}`);
+
+    return items.length === 0 ? [] : [`${title}\n${lines.join('\n')}`];
 }
 
 export function renderCheckpoint(checkpoint: Checkpoint): string {
-    const { goal, state, next, keep } = checkpoint;
-    const facts = keep.map((fact) => `- ${fact}`);
-    const kept = facts.length === 0 ? [] : ['', 'Keep in mind:', ...facts];
+    const { goal, constraints, state, facts, next } = checkpoint;
 
     return [
         `Goal: ${goal}`,
-        '',
+        ...renderList('The user asked you to stick to this:', constraints),
         `State: ${state}`,
-        ...kept,
-        '',
+        ...renderList('Facts:', facts),
         `Next: ${next}`,
-    ].join('\n');
+    ].join('\n\n');
 }

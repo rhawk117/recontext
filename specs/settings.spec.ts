@@ -23,21 +23,19 @@ describe('readSettings', { tags: ['core', 'property'] }, () => {
         (chosen) => {
             const swapped = {
                 ...chosen,
-                noticePercent: chosen.trimPercent,
-                trimPercent: chosen.noticePercent,
+                trimPercent: chosen.compactPercent,
+                compactPercent: chosen.trimPercent,
             };
-            const lowTie = { ...chosen, noticePercent: chosen.trimPercent };
-            const highTie = { ...chosen, compactPercent: chosen.trimPercent };
+            const tied = { ...chosen, compactPercent: chosen.trimPercent };
             const expected = {
                 ...DEFAULT_SETTINGS,
                 keepRecent: chosen.keepRecent,
             };
 
-            expect([
-                readSettings(swapped),
-                readSettings(lowTie),
-                readSettings(highTie),
-            ]).toEqual([expected, expected, expected]);
+            expect([readSettings(swapped), readSettings(tied)]).toEqual([
+                expected,
+                expected,
+            ]);
         },
     );
 
@@ -45,7 +43,6 @@ describe('readSettings', { tags: ['core', 'property'] }, () => {
         'replaces a value that is not a count with its default',
         (value) => {
             const options = {
-                noticePercent: value,
                 trimPercent: value,
                 compactPercent: value,
                 keepRecent: value,
@@ -59,8 +56,7 @@ describe('readSettings', { tags: ['core', 'property'] }, () => {
 describe('readSettings', { tags: ['core', 'unit'] }, () => {
     test('accepts one as the smallest count', () => {
         const smallest = {
-            noticePercent: 1,
-            trimPercent: 2,
+            trimPercent: 1,
             compactPercent: 99,
             keepRecent: 1,
         };

@@ -16,17 +16,19 @@ function text(): fc.Arbitrary<string> {
 
 function checkpointInput(): fc.Arbitrary<{
     goal: string;
+    constraints: string[];
     state: string;
+    facts: string[];
     next: string;
-    keep: string[];
 }> {
     const line = text();
 
     return fc.record({
         goal: line,
+        constraints: fc.array(line),
         state: line,
+        facts: fc.array(line),
         next: line,
-        keep: fc.array(line),
     });
 }
 
@@ -62,20 +64,24 @@ describe('readTexts', { tags: ['core', 'unit'] }, () => {
 describe('renderCheckpoint', { tags: ['core', 'unit'] }, () => {
     const checkpoint = {
         goal: 'Fix the login test',
+        constraints: ['Leave the API alone (user)', 'No new packages (user)'],
         state: 'Cause found',
+        facts: ['Mocking the clock failed', 'TS2345 in auth.ts'],
         next: 'Patch auth.ts:42',
     };
 
-    test('lists the facts to keep between the state and the next step', () => {
-        const keep = ['Mocking the clock failed', 'TS2345 in auth.ts'];
-
-        expect(renderCheckpoint({ ...checkpoint, keep })).toBe(
+    test('puts the constraints under the goal and the next step last', () => {
+        expect(renderCheckpoint(checkpoint)).toBe(
             [
                 'Goal: Fix the login test',
                 '',
+                'The user asked you to stick to this:',
+                '- Leave the API alone (user)',
+                '- No new packages (user)',
+                '',
                 'State: Cause found',
                 '',
-                'Keep in mind:',
+                'Facts:',
                 '- Mocking the clock failed',
                 '- TS2345 in auth.ts',
                 '',
@@ -84,15 +90,11 @@ describe('renderCheckpoint', { tags: ['core', 'unit'] }, () => {
         );
     });
 
-    test('leaves the list out when there is nothing to keep', () => {
-        expect(renderCheckpoint({ ...checkpoint, keep: [] })).toBe(
-            [
-                'Goal: Fix the login test',
-                '',
-                'State: Cause found',
-                '',
-                'Next: Patch auth.ts:42',
-            ].join('\n'),
+    test('leaves out empty lists', () => {
+        const bare = { ...checkpoint, constraints: [], facts: [] };
+
+        expect(renderCheckpoint(bare)).toBe(
+            'Goal: Fix the login test\n\nState: Cause found\n\nNext: Patch auth.ts:42',
         );
     });
 });
