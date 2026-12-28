@@ -1,11 +1,27 @@
 {
     "name": "recontext",
-    "version": "0.2.0",
-    "description": "Nudges Claude as its context window fills, gives it tools to checkpoint and compact its own context, and holds back built-in tools nobody uses.",
+    "version": "0.2.1",
+    "description": "Puts your own words back after every compaction, tells Claude when to save a checkpoint and compact, and holds back built-in tools nobody uses.",
+    "homepage": "https://github.com/rhawk117/recontext",
+    "repository": "https://github.com/rhawk117/recontext",
     "author": {
         "name": "rhawk117"
     },
     "license": "Apache-2.0",
+    "keywords": [
+        "context",
+        "context-window",
+        "context-management",
+        "compaction",
+        "auto-compact",
+        "memory",
+        "checkpoint",
+        "instructions",
+        "tool-search",
+        "token-usage",
+        "mod",
+        "hooks"
+    ],
     "types": "./types/index.d.ts",
     "userConfig": {
         "savePercent": {
