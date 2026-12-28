@@ -14,6 +14,15 @@ A Claude Code mod in TypeScript. Claude Code loads `src/index.ts` directly throu
 | `tests/`           | Mod tests that `claude plugin test` runs                                             |
 | `.github/tests/`   | Vitest specs for the CI scripts and Claude Code hooks                                |
 
+## How a nudge and a trim work
+
+1. `src/mod/nudge.ts` reads the context size after each main-conversation tool call. When a new level is reached, it adds one message behind the tool result.
+2. `src/mod/tools.ts` answers the three tools. `trim` and `compact` only record a pending action, because Claude Code refuses to compact while a turn runs.
+3. `src/mod/relief.ts` runs the pending action just after the turn ends, then submits a prompt that resumes the agent. Starting any other turn clears the pending action.
+4. A trim is a compaction that this mod answers itself: its `session.compact` hook returns the same messages with old results replaced, so no summary is written.
+
+All `$.state` access lives in `src/mod/state.ts`, because the validator needs each atom in the file that reads it.
+
 ## Commands
 
 | Task                                 | Command                             |
