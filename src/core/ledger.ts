@@ -91,6 +91,6 @@ export function renderLedger(stored: unknown): string {
         '',
         `Trims: ${ledger.trims}, clearing ${clearedResults} tool results (about ${thousands}k tokens)`,
         `Fetched again later: ${fetchedAgain} of ${clearedResults} (${share}%). If this is high, raise keepRecent`,
-        `Compactions: ${ledger.chosenCompactions} chosen by Claude, ${ledger.automaticCompactions} automatic, ${ledger.manualCompactions} by you`,
+        `Compactions: ${ledger.chosenCompactions} chosen by Claude, ${ledger.automaticCompactions} automatic, ${ledger.manualCompactions} by you. If most are automatic, lower compactPercent`,
     ].join('\n');
 }

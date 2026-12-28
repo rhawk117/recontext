@@ -8,6 +8,7 @@ A Claude Code mod in TypeScript. Claude Code loads `src/index.ts` directly throu
 | ------------------ | ------------------------------------------------------------------------------------ |
 | `src/core/`        | Plain logic with no `claude-code` import, covered by property and mutation tests     |
 | `src/mod/`         | Thin hooks that connect events and state to `src/core`                               |
+| `agents/`          | Agents the plugin ships, one Markdown file each                                      |
 | `types/index.d.ts` | The `$.state` values the mod declares                                                |
 | `vendor/`          | Claude Code's mod type declarations, matching the locked `@anthropic-ai/claude-code` |
 | `specs/`           | Vitest and fast-check specs for `src/core`                                           |
@@ -44,6 +45,7 @@ All `$.state` access lives in `src/mod/state.ts`, because the validator needs ea
 ## Rules
 
 - Every design choice needs a row in `docs/evidence.md` with its source, its grade and its limits. When you add or change a threshold, a tool, a checkpoint field or nudge wording, look for studies on it first, including ones that argue against it, and open each source before quoting it.
+- A new skill or agent must beat a run without it. Give both the same task, write the answer key first, and record the result in `docs/evidence.md`, also when the idea fails.
 - Add or upgrade a package only with `bun add -d`. `bunfig.toml` pins exact versions and waits 14 days after a release.
 - `userConfig` defaults live in `.claude-plugin/plugin.json` and `src/core/settings.ts`. A spec fails when they differ.
 - Commit with Conventional Commits.
