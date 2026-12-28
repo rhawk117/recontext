@@ -16,7 +16,7 @@ const LITTLE_TO_CLEAR = {
 };
 
 const HABITS =
-    'From here on, read the part of a file you need, and give broad searches to a subagent.';
+    'From here on, read the part of a file you need, and give broad searches to the recontext:finder agent.';
 
 const DEPTH =
     'There is room to finish this properly, so keep working at your normal depth.';

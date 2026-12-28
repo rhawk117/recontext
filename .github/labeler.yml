@@ -6,6 +6,7 @@ core:
 mod:
     - changed-files:
           - any-glob-to-any-file:
+                - agents/**
                 - src/index.ts
                 - src/mod/**
                 - types/**
