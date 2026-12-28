@@ -147,7 +147,7 @@ const VITEST = JSON.stringify({
 
 const STRYKER = JSON.stringify({
     files: {
-        'src/core/tool_tally.ts': {
+        'src/core/transcript.ts': {
             mutants: [
                 {
                     status: 'Killed',

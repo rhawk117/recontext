@@ -1,35 +1,84 @@
 import { fc } from '@fast-check/vitest';
 
+import type { Fill } from '../../src/core/fill.ts';
 import type { Settings } from '../../src/core/settings.ts';
-import { countTool } from '../../src/core/tool_tally.ts';
-import type { ToolTally } from '../../src/core/tool_tally.ts';
+import type { Message } from '../../src/core/transcript.ts';
 
-const MAX_MINIMUM_CALLS = 30;
+const LARGEST_LIMIT = 1_000_000;
+const LONGEST_RESULT = 4000;
 
-function toolName(): fc.Arbitrary<string> {
-    const known = fc.constantFrom('Bash', 'Read', 'Edit', 'Grep');
-    const unusual = fc.constantFrom('__proto__', 'constructor', '');
-    const arbitrary = fc.string();
-
-    return fc.oneof(known, unusual, arbitrary);
+export interface Call {
+    readonly path: string;
+    readonly length: number;
+    readonly isError: boolean;
 }
 
-export function toolCalls(): fc.Arbitrary<readonly string[]> {
-    const name = toolName();
-
-    return fc.array(name);
-}
-
-export function tallyOf(calls: readonly string[]): ToolTally {
-    const empty: ToolTally = [];
-
-    return calls.reduce((tally, tool) => countTool(tally, tool), empty);
-}
-
-function minimumCalls(): fc.Arbitrary<number> {
-    return fc.integer({ min: 1, max: MAX_MINIMUM_CALLS });
+export function fill(): fc.Arbitrary<Fill> {
+    return fc.record({
+        tokens: fc.integer({ min: 0, max: LARGEST_LIMIT }),
+        limit: fc.integer({ min: 1, max: LARGEST_LIMIT }),
+    });
 }
 
 export function settings(): fc.Arbitrary<Settings> {
-    return minimumCalls().map((minimum) => ({ minimumCalls: minimum }));
+    const percent = fc.integer({ min: 1, max: 99 });
+    const percents = fc.uniqueArray(percent, { minLength: 3, maxLength: 3 });
+    const keepRecent = fc.integer({ min: 1, max: 12 });
+
+    return fc.tuple(percents, keepRecent).map(([unsorted, recent]) => {
+        const [notice = 0, trim = 0, compact = 0] = unsorted.toSorted(
+            (left, right) => left - right,
+        );
+
+        return {
+            noticePercent: notice,
+            trimPercent: trim,
+            compactPercent: compact,
+            keepRecent: recent,
+        };
+    });
+}
+
+export function calls(): fc.Arbitrary<readonly Call[]> {
+    const call = fc.record({
+        path: fc.constantFrom('src/a.ts', 'src/b.ts', 'docs/c.md'),
+        length: fc.integer({ min: 0, max: LONGEST_RESULT }),
+        isError: fc.boolean(),
+    });
+
+    return fc.array(call, { maxLength: 30 });
+}
+
+function exchange(call: Call, index: number): Message[] {
+    const id = `call-${index}`;
+
+    return [
+        {
+            role: 'assistant',
+            text: `step ${index}`,
+            toolUses: [
+                {
+                    tool_use_id: id,
+                    tool: 'Read',
+                    input: { limit: 10, file_path: call.path },
+                },
+            ],
+        },
+        {
+            role: 'user',
+            text: '',
+            toolUses: [],
+            toolResults: [
+                {
+                    tool_use_id: id,
+                    text: 'x'.repeat(call.length),
+                    isError: call.isError,
+                },
+            ],
+        },
+    ];
+}
+
+export function transcriptOf(made: readonly Call[]): readonly Message[] {
+    return made.flatMap((call, index) => exchange(call, index));
 }
