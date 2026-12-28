@@ -2,6 +2,7 @@ import { fc, test } from '@fast-check/vitest';
 import { describe, expect } from 'vitest';
 
 import {
+    readContent,
     readFields,
     readText,
     readTexts,
@@ -49,5 +50,16 @@ describe('input', { tags: ['core', 'unit'] }, () => {
 
     test('reads no number from text', () => {
         expect(readWholeNumber('5')).toBeNull();
+    });
+
+    test('joins the text of nested blocks and skips the rest', () => {
+        const nested = [{ type: 'tool_result', content: [{ text: 'b' }] }];
+
+        expect([
+            readContent('a'),
+            readContent([{ text: 'a' }, ...nested]),
+            readContent([{ type: 'image' }]),
+            readContent(null),
+        ]).toEqual(['a', 'a\nb', '', '']);
     });
 });

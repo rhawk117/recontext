@@ -88,11 +88,11 @@ describe('trim', { tags: ['core', 'unit'] }, () => {
     });
 
     test('estimates a token for every four characters', () => {
-        const messages = transcriptOf([long, long, long]);
+        const odd = { ...long, length: 4002 };
+        const messages = transcriptOf([long, odd, long]);
         const plan = planTrim(messages, { keepRecent: 1, keep: [] });
 
-        expect(plan.map(({ tokens }) => tokens)).toEqual([2000, 2000]);
-        expect(countTokens(plan)).toBe(4000);
+        expect(countTokens(plan)).toBe(3001);
     });
 
     test('clears one result of a parallel batch and leaves its neighbour', () => {

@@ -2,7 +2,6 @@ import { fc, test } from '@fast-check/vitest';
 import { describe, expect } from 'vitest';
 
 import {
-    isFromUser,
     readCommand,
     readDialogReply,
     readRefusal,
@@ -83,13 +82,6 @@ describe('readRefusal', { tags: ['core', 'unit'] }, () => {
 });
 
 describe('prompts', { tags: ['core', 'unit'] }, () => {
-    test('tells the user from agents, plugins and schedules', () => {
-        const origins = ['composer', 'bridge', 'sdk', 'peer', 'plugin'];
-        const answers = origins.map((origin) => isFromUser(origin));
-
-        expect(answers).toEqual([true, true, true, false, false]);
-    });
-
     test('keeps the text after a slash command, if there is any', () => {
         expect([
             readCommand({ name: 'fix', args: ' fast please ' }),

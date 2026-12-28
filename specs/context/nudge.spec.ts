@@ -1,13 +1,12 @@
-import { fc, test } from '@fast-check/vitest';
+import { test } from '@fast-check/vitest';
 import { describe, expect } from 'vitest';
 
 import {
     composeNudge,
+    findAdvice,
     isNewWorkHintDue,
     NEW_WORK_HINT,
 } from '../../src/core/context/nudge.ts';
-
-const SITUATION = { canResume: true, isTrimWorthwhile: true };
 
 const HABITS =
     'From here on, read the part of a file you need, and give broad searches to the recontext:finder agent.';
@@ -19,29 +18,29 @@ const COMPACT = `When the current step and its checks are done, call mcp__recont
 
 const CHECKPOINT = `When the current step is done, save a checkpoint with mcp__recontext__checkpoint. Its constraints and facts are put back word for word if the conversation is compacted. ${HABITS} ${DEPTH}`;
 
-function level(): fc.Arbitrary<'trim' | 'compact'> {
-    return fc.constantFrom('trim', 'compact');
-}
+describe('findAdvice', { tags: ['core', 'unit'] }, () => {
+    test('offers a trim or a compaction only when the agent can be resumed', () => {
+        expect([
+            findAdvice('trim', true),
+            findAdvice('compact', true),
+            findAdvice('trim', false),
+            findAdvice('compact', false),
+            findAdvice('calm', true),
+        ]).toEqual(['trim', 'compact', 'save', 'save', 'save']);
+    });
+});
 
-describe('composeNudge', { tags: ['core', 'unit'] }, () => {
-    test('suggests a checkpoint and a trim when it frees enough', () => {
-        expect(composeNudge({ ...SITUATION, level: 'trim' })).toBe(
+describe('nudges', { tags: ['core', 'unit'] }, () => {
+    test('says what to do for each kind of advice', () => {
+        expect([
+            composeNudge('trim'),
+            composeNudge('compact'),
+            composeNudge('save'),
+        ]).toEqual([
             `Your context holds many old tool results. When the current step is done, save a checkpoint with mcp__recontext__checkpoint, then call mcp__recontext__trim. It clears those results, keeps your recent ones, every error and all messages, and resumes you straight after. ${HABITS} ${DEPTH}`,
-        );
-    });
-
-    test('suggests only a checkpoint when a trim would free too little', () => {
-        expect(
-            composeNudge({
-                level: 'trim',
-                canResume: true,
-                isTrimWorthwhile: false,
-            }),
-        ).toBe(CHECKPOINT);
-    });
-
-    test('suggests compacting at the last level', () => {
-        expect(composeNudge({ ...SITUATION, level: 'compact' })).toBe(COMPACT);
+            COMPACT,
+            CHECKPOINT,
+        ]);
     });
 
     test('leaves the choice to Claude when new work may start', () => {
@@ -69,34 +68,6 @@ describe('composeNudge', { tags: ['core', 'unit'] }, () => {
         'hints at new work: $name',
         ({ tokens, last, due }) => {
             expect(isNewWorkHintDue(tokens, last)).toBe(due);
-        },
-    );
-});
-
-describe('composeNudge', { tags: ['core', 'property'] }, () => {
-    test.prop([level()])(
-        'offers only a checkpoint when nobody can resume the turn',
-        (reached) => {
-            const nudge = composeNudge({
-                level: reached,
-                ...SITUATION,
-                canResume: false,
-            });
-
-            expect(nudge).toBe(CHECKPOINT);
-        },
-    );
-
-    test.prop([level(), fc.boolean()])(
-        'gives no figures, whatever the situation',
-        (reached, canResume) => {
-            const nudge = composeNudge({
-                level: reached,
-                ...SITUATION,
-                canResume,
-            });
-
-            expect(nudge).not.toMatch(/\d/);
         },
     );
 });

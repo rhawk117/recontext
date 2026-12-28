@@ -1,7 +1,9 @@
 import { fc, test } from '@fast-check/vitest';
 import { describe, expect } from 'vitest';
 
+import type { Message } from '../../src/core/context/transcript.ts';
 import {
+    hasWorkSinceSave,
     outdate,
     readCheckpoint,
     renderCheckpoint,
@@ -31,6 +33,14 @@ function checkpointInput(): fc.Arbitrary<{
         facts: fc.array(line),
         next: line,
     });
+}
+
+function callsOf(tools: readonly string[], input: object): readonly Message[] {
+    return tools.map((tool, index) => ({
+        role: 'assistant',
+        text: '',
+        toolUses: [{ tool_use_id: `call-${index}`, tool, input: { ...input } }],
+    }));
 }
 
 describe('readCheckpoint', { tags: ['core', 'property'] }, () => {
@@ -100,5 +110,42 @@ describe('renderCheckpoint', { tags: ['core', 'unit'] }, () => {
 
         expect(outdate(saved)).toEqual({ checkpoint, isCurrent: false });
         expect(outdate(null)).toBeNull();
+    });
+
+    const SAVE = 'mcp__recontext__checkpoint';
+    const histories = [
+        { name: 'nothing happened', tools: [], hasWork: false },
+        { name: 'it was saved last', tools: ['Bash', SAVE], hasWork: false },
+        { name: 'work followed', tools: [SAVE, 'Bash'], hasWork: true },
+        {
+            name: 'it is older than all of this',
+            tools: ['Bash'],
+            hasWork: true,
+        },
+        {
+            name: 'only a trim followed',
+            tools: ['Bash', SAVE, 'mcp__recontext__trim'],
+            hasWork: false,
+        },
+        {
+            name: 'it was saved again',
+            tools: [SAVE, 'Bash', 'mcp__recontext__compact'],
+            hasWork: false,
+        },
+    ];
+
+    test.each(histories)(
+        'knows if work went on when $name',
+        ({ tools, hasWork }) => {
+            const history = callsOf(tools, checkpoint);
+
+            expect(hasWorkSinceSave(history)).toBe(hasWork);
+        },
+    );
+
+    test('does not count a save that was refused', () => {
+        const refused = callsOf([SAVE, 'Bash', SAVE], {});
+
+        expect(hasWorkSinceSave(refused)).toBe(true);
     });
 });

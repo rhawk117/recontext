@@ -16,6 +16,24 @@ export function readText(value: unknown): string | null {
     return value.trim();
 }
 
+function readBlock(block: unknown): string {
+    const { text, content } = readFields(block);
+
+    return readContent(text ?? content);
+}
+
+export function readContent(value: unknown): string {
+    if (typeof value === 'string') {
+        return value;
+    }
+
+    if (!Array.isArray(value)) {
+        return '';
+    }
+
+    return value.map((block) => readBlock(block)).join('\n');
+}
+
 export function readTexts(value: unknown): readonly string[] {
     if (!Array.isArray(value)) {
         return [];

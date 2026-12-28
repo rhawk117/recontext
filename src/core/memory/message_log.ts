@@ -32,18 +32,32 @@ function countCharacters(messages: readonly LoggedMessage[]): number {
     return messages.reduce((total, { text }) => total + text.length, 0);
 }
 
+function countOldest(
+    messages: readonly LoggedMessage[],
+    excess: number,
+): number {
+    let left = excess;
+
+    return messages.filter(({ text }) => {
+        const isOver = left > 0;
+
+        left -= text.length;
+
+        return isOver;
+    }).length;
+}
+
 export function addMessage(
     log: MessageLog,
     { sentAt, text }: LoggedMessage,
 ): MessageLog {
     const messages = [...log.messages, { sentAt, text: shorten(text) }];
-    const firstKept = messages.findIndex(
-        (_, index) => countCharacters(messages.slice(index)) <= MOST_CHARACTERS,
-    );
+    const excess = countCharacters(messages) - MOST_CHARACTERS;
+    const dropped = countOldest(messages, excess);
 
     return {
-        messages: messages.slice(firstKept),
-        droppedCount: log.droppedCount + firstKept,
+        messages: messages.slice(dropped),
+        droppedCount: log.droppedCount + dropped,
     };
 }
 
