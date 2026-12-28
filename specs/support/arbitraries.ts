@@ -1,8 +1,9 @@
 import { fc } from '@fast-check/vitest';
 
-import type { Fill } from '../../src/core/fill.ts';
+import type { Fill } from '../../src/core/context/fill.ts';
 import type { Settings } from '../../src/core/settings.ts';
-import type { Message, ToolUse } from '../../src/core/transcript.ts';
+import type { Message } from '../../src/core/context/transcript.ts';
+import type { TrimPlan } from '../../src/core/context/trim.ts';
 
 const LARGEST_LIMIT = 1_000_000;
 const LONGEST_RESULT = 4000;
@@ -79,10 +80,9 @@ export function transcriptOf(made: readonly Call[]): readonly Message[] {
     return made.flatMap((call, index) => exchange(call, index));
 }
 
-export function usesOf(count: number): readonly ToolUse[] {
-    return Array.from({ length: count }, (_, index) => ({
-        tool_use_id: `call-${index}`,
-        tool: 'Read',
-        input: {},
+export function planOf(...tokens: readonly number[]): TrimPlan {
+    return tokens.map((count, index) => ({
+        call: { tool_use_id: `call-${index}`, tool: 'Read', input: {} },
+        tokens: count,
     }));
 }

@@ -44,6 +44,8 @@ A suppression comment needs a reason on the same line, and the suppression hook 
 3. Pass `$` only to functions written with the `function` keyword at the top level of a file. `[validate]`
 4. Give every hook that can refuse an action (`tool.call`, `tool.check` and the like) a `.catch` that returns `next(e)`, so a bug in the mod never blocks the session. `[review]`
 5. Keep values that must survive a reload in `$.state` through an `atom`, and declare each one in `types/index.d.ts`. That file imports nothing, so repeat the shape there. `[tsc]` `[validate]`
+6. Change state in one `update` whose function decides from the current value. Reading, awaiting and then writing loses whatever another hook wrote in between. `[review]`
+7. Wait for the engine by hooking the event that says it is ready, such as `session.state`. Never wait with a timer. `[review]`
 
 </mods_api>
 
@@ -75,7 +77,8 @@ A suppression comment needs a reason on the same line, and the suppression hook 
 7. Never reassign a parameter. `[oxlint: eslint/no-param-reassign, sonarjs/no-parameter-reassignment]`
 8. Brace every control statement, and leave a blank line after imports, declarations and blocks and before `return` and `throw`. `[oxlint: eslint/curly, @stylistic/padding-line-between-statements]`
 9. Await every promise, or chain `.catch()` on it. `[oxlint: typescript/no-floating-promises]`
-10. Extract a helper only when it names a real operation or removes real duplication. `[review]`
+10. Branch with guard clauses. Use a ternary only as the whole right side of a `const`. `[review]`
+11. Extract a helper only when it names a real operation or removes real duplication. `[review]`
 
 </functions>
 

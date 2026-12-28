@@ -1,3 +1,6 @@
+import { readWholeNumber } from './input';
+import type { Fields } from './input';
+
 export interface Settings {
     readonly trimPercent: number;
     readonly compactPercent: number;
@@ -12,32 +15,34 @@ export const DEFAULT_SETTINGS: Settings = {
 
 const FULL_PERCENT = 100;
 
-function readCount(value: unknown, fallback: number): number {
-    return Number.isSafeInteger(value) && Number(value) >= 1
-        ? Number(value)
-        : fallback;
+function readPositive(value: unknown, fallback: number): number {
+    const requested = readWholeNumber(value);
+
+    if (requested === null || requested < 1) {
+        return fallback;
+    }
+
+    return requested;
 }
 
-function isRising(settings: Settings): boolean {
+function hasRisingLevels(settings: Settings): boolean {
     return (
         settings.trimPercent < settings.compactPercent &&
         settings.compactPercent < FULL_PERCENT
     );
 }
 
-export function readSettings(
-    options: Readonly<Record<string, unknown>>,
-): Settings {
-    const defaults = DEFAULT_SETTINGS;
-    const keepRecent = readCount(options['keepRecent'], defaults.keepRecent);
+export function readSettings(options: Fields): Settings {
+    const { trimPercent, compactPercent, keepRecent } = DEFAULT_SETTINGS;
     const requested = {
-        trimPercent: readCount(options['trimPercent'], defaults.trimPercent),
-        compactPercent: readCount(
-            options['compactPercent'],
-            defaults.compactPercent,
-        ),
-        keepRecent,
+        trimPercent: readPositive(options['trimPercent'], trimPercent),
+        compactPercent: readPositive(options['compactPercent'], compactPercent),
+        keepRecent: readPositive(options['keepRecent'], keepRecent),
     };
 
-    return isRising(requested) ? requested : { ...defaults, keepRecent };
+    if (hasRisingLevels(requested)) {
+        return requested;
+    }
+
+    return { trimPercent, compactPercent, keepRecent: requested.keepRecent };
 }

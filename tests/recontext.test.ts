@@ -1,5 +1,5 @@
 import { describe, expect, mock, test } from 'claude-code/testing';
-import type { Plugin } from 'claude-code/testing';
+import type { MockClock, Plugin } from 'claude-code/testing';
 import type { On, SessionMessage } from 'claude-code';
 
 const LONG_RESULT = 'x'.repeat(80_000);
@@ -12,21 +12,16 @@ const CHECKPOINT = {
     next: 'Patch auth.ts',
 };
 
-const FINISHED_TURN = {
+const INTERRUPTED_TURN = {
     turnId: 'turn-1',
-    reason: 'answer',
+    reason: 'aborted',
     answer: '',
     durationMs: 0,
-    isAborted: false,
-} as const;
-
-const INTERRUPTED_TURN = {
-    ...FINISHED_TURN,
-    reason: 'aborted',
     isAborted: true,
 } as const;
 
 interface Host {
+    readonly clock: MockClock;
     readonly prompts: readonly string[];
     readonly notes: readonly string[];
     readonly summarized: readonly string[];
@@ -62,8 +57,8 @@ function fakeHost(on: On, tokens: number): Host {
     const notes: string[] = [];
     const summarized: string[] = [];
     const instructions: string[] = [];
+    const clock = mock.clock(on);
 
-    mock.clock(on);
     mock.store(on);
     on('session.start', () => ({ cwd: '/work' }));
     on('tool.register', (_api, e) => ({
@@ -100,7 +95,7 @@ function fakeHost(on: On, tokens: number): Host {
         return { messages: e.messages };
     });
 
-    return { prompts, notes, summarized, instructions };
+    return { clock, prompts, notes, summarized, instructions };
 }
 
 const SESSION = {
@@ -160,16 +155,13 @@ describe('recontext', () => {
             const host = fakeHost(on, 75_000);
 
             await $.session.start(SESSION);
-            await $.tool.call({
-                tool: 'mcp__recontext__trim',
-                next: 'Patch auth.ts',
-            });
-            await $.turn.complete(FINISHED_TURN);
+            await $.tool.call({ tool: 'mcp__recontext__trim' });
             await $.session.state({ status: 'idle' });
+            await host.clock.settle();
 
             expect(host.summarized).toEqual([]);
             expect(host.prompts).toEqual([
-                'Cleared 2 old tool results. Everything else is still in your context. Continue with your next step: Patch auth.ts',
+                'Your old tool results are cleared. Everything else is still in your context. Carry on with your next step.',
             ]);
         },
     );
@@ -186,8 +178,8 @@ describe('recontext', () => {
                 tool: 'mcp__recontext__compact',
                 ...CHECKPOINT,
             });
-            await $.turn.complete(FINISHED_TURN);
             await $.session.state({ status: 'idle' });
+            await host.clock.settle();
 
             expect(host.summarized).toEqual(['recontext']);
             expect(host.instructions.join('')).toContain('Keep every limit');
@@ -197,6 +189,19 @@ describe('recontext', () => {
         },
     );
 
+    test('drops a queued compaction when the user speaks first', async ($, on) => {
+        const host = fakeHost(on, 90_000);
+
+        await $.session.start(SESSION);
+        await $.tool.call({ tool: 'mcp__recontext__compact', ...CHECKPOINT });
+        await $.prompt.submit(TYPED);
+        await $.session.state({ status: 'idle' });
+        await host.clock.settle();
+
+        expect(host.summarized).toEqual([]);
+        expect(host.prompts).toEqual([TYPED.text]);
+    });
+
     test('drops a queued compaction when the turn is interrupted', async ($, on) => {
         const host = fakeHost(on, 90_000);
 
@@ -204,18 +209,7 @@ describe('recontext', () => {
         await $.tool.call({ tool: 'mcp__recontext__compact', ...CHECKPOINT });
         await $.turn.complete(INTERRUPTED_TURN);
         await $.session.state({ status: 'idle' });
-
-        expect([host.summarized, host.prompts]).toEqual([[], []]);
-    });
-
-    test('drops a queued compaction when the user speaks first', async ($, on) => {
-        const host = fakeHost(on, 90_000);
-
-        await $.session.start(SESSION);
-        await $.tool.call({ tool: 'mcp__recontext__compact', ...CHECKPOINT });
-        await $.turn.complete(FINISHED_TURN);
-        await $.turn.start({ text: 'wait', turnId: 'turn-2' });
-        await $.session.state({ status: 'idle' });
+        await host.clock.settle();
 
         expect([host.summarized, host.prompts]).toEqual([[], []]);
     });
