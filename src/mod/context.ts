@@ -1,59 +1,61 @@
-import { atom, read, update } from 'claude-code';
-import type { Atom, EngineInterface } from 'claude-code';
+import type { EngineInterface } from 'claude-code';
 
 import { findLevel, isHigher } from '../core/context/fill';
 import type { Fill, FillLevel } from '../core/context/fill';
 import {
     composeNudge,
+    findAdvice,
     isNewWorkHintDue,
     NEW_WORK_HINT,
 } from '../core/context/nudge';
+import type { Advice } from '../core/context/nudge';
 import { planTrim } from '../core/context/trim';
 import type { TrimOptions, TrimPlan } from '../core/context/trim';
 import { isWorthTrimming } from '../core/context/trim_policy';
 import type { Settings } from '../core/settings';
 
-const canResume: Atom<boolean> = atom(
-    { plugin: 'recontext', key: 'canResume' },
-    false,
-);
-
-const compactionPoint: Atom<number | null> = atom(
-    { plugin: 'recontext', key: 'compactionPoint' },
-    null,
-);
-
-const announcedLevel: Atom<FillLevel> = atom(
-    { plugin: 'recontext', key: 'announcedLevel' },
-    'calm',
-);
-
-const hintedAt: Atom<number> = atom(
-    { plugin: 'recontext', key: 'hintedAt' },
-    0,
-);
-
-export async function setCanResume(
-    $: EngineInterface,
-    isInteractive: boolean,
-): Promise<void> {
-    await update($, canResume, () => isInteractive);
+export interface Reading {
+    readonly session: number;
+    readonly fill: Fill;
 }
 
-export async function refreshCompactionPoint(
+let canResume = false;
+
+const compactionPoints = new Map<number, number>();
+const announcedLevels = new Map<number, FillLevel>();
+const hintedTokens = new Map<number, number>();
+
+export function setCanResume(isInteractive: boolean): void {
+    canResume = isInteractive;
+}
+
+export function forgetCompactionPoints(): void {
+    compactionPoints.clear();
+}
+
+async function findCompactionPoint(
     $: EngineInterface,
-): Promise<void> {
+    window: number,
+): Promise<number> {
+    const known = compactionPoints.get(window);
+
+    if (known != null) {
+        return known;
+    }
+
     const { context } = await $.session.usage({ breakdown: 'summary' });
-    const point = context.breakdown?.autoCompactThreshold ?? context.window;
+    const point = context.breakdown?.autoCompactThreshold ?? window;
 
-    await update($, compactionPoint, () => point);
+    compactionPoints.set(window, point);
+
+    return point;
 }
 
-export async function measureFill($: EngineInterface): Promise<Fill> {
-    const { context } = await $.session.usage();
-    const point = await read($, compactionPoint);
+export async function readContext($: EngineInterface): Promise<Reading> {
+    const { startedAt, context } = await $.session.usage();
+    const limit = await findCompactionPoint($, context.window);
 
-    return { tokens: context.tokens ?? 0, limit: point ?? context.window };
+    return { session: startedAt, fill: { tokens: context.tokens ?? 0, limit } };
 }
 
 export async function planTrimNow(
@@ -63,54 +65,62 @@ export async function planTrimNow(
     return planTrim(await $.session.messages(), options);
 }
 
-async function announce(
-    $: EngineInterface,
-    level: FillLevel,
-): Promise<boolean> {
-    let isNew = false;
+function announce(session: number, level: FillLevel): boolean {
+    const previous = announcedLevels.get(session) ?? 'calm';
 
-    await update($, announcedLevel, (previous) => {
-        isNew = isHigher(level, previous);
+    announcedLevels.set(session, level);
 
-        return level;
-    });
-
-    return isNew;
+    return isHigher(level, previous);
 }
 
-export async function findNudge(
+async function settleAdvice(
     $: EngineInterface,
+    fill: Fill,
     settings: Settings,
-): Promise<string | null> {
-    const fill = await measureFill($);
-    const level = findLevel(fill, settings);
-    const isNew = await announce($, level);
+): Promise<Advice> {
+    const advice = findAdvice(findLevel(fill, settings), canResume);
 
-    if (level === 'calm' || !isNew) {
-        return null;
+    if (advice !== 'trim') {
+        return advice;
     }
 
     const { keepRecent } = settings;
     const plan = await planTrimNow($, { keepRecent, keep: [] });
 
-    return composeNudge({
-        level,
-        canResume: await read($, canResume),
-        isTrimWorthwhile: isWorthTrimming(plan, fill),
-    });
+    if (isWorthTrimming(plan, fill)) {
+        return 'trim';
+    }
+
+    return 'save';
+}
+
+export async function findNudge(
+    $: EngineInterface,
+    { session, fill }: Reading,
+    settings: Settings,
+): Promise<string | null> {
+    if (!announce(session, findLevel(fill, settings))) {
+        return null;
+    }
+
+    return composeNudge(await settleAdvice($, fill, settings));
 }
 
 export async function findNewWorkHint(
     $: EngineInterface,
 ): Promise<string | null> {
-    const { tokens } = await measureFill($);
-    const isDue = isNewWorkHintDue(tokens, await read($, hintedAt));
-
-    if (!isDue || !(await read($, canResume))) {
+    if (!canResume) {
         return null;
     }
 
-    await update($, hintedAt, () => tokens);
+    const { startedAt, context } = await $.session.usage();
+    const tokens = context.tokens ?? 0;
+
+    if (!isNewWorkHintDue(tokens, hintedTokens.get(startedAt) ?? 0)) {
+        return null;
+    }
+
+    hintedTokens.set(startedAt, tokens);
 
     return NEW_WORK_HINT;
 }

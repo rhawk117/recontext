@@ -17,13 +17,19 @@ describe('actions', { tags: ['core', 'unit'] }, () => {
         );
     });
 
-    test('starts only what is queued, and only once', () => {
-        const action = { kind: 'trim', keep: ['a.ts'] } as const;
-        const running: ActionState = { status: 'running', action };
+    test('starts what is queued, only once and only in its own session', () => {
+        const work = {
+            session: 7,
+            action: { kind: 'trim', keep: ['a.ts'] },
+        } as const;
+        const running: ActionState = { status: 'running', ...work };
 
-        expect(startAction({ status: 'queued', action })).toEqual(running);
-        expect(startAction(running)).toBe(running);
-        expect(startAction(NO_ACTION)).toEqual({ status: 'none' });
+        expect(startAction({ status: 'queued', ...work }, 7)).toEqual(running);
+        expect(startAction({ status: 'queued', ...work }, 8)).toEqual({
+            status: 'none',
+        });
+        expect(startAction(running, 7)).toBe(running);
+        expect(startAction(NO_ACTION, 7)).toEqual({ status: 'none' });
     });
 
     test('resumes with what happened', () => {

@@ -80,18 +80,20 @@ describe('counts', { tags: ['core', 'unit'] }, () => {
         ]);
     });
 
-    test('knows the same call by its text arguments, in any order', () => {
+    test('knows a repeated call by its text arguments and the size of its answer', () => {
         const input = { path: 'src', pattern: 'x', limit: 5 };
-        const event = {
-            tool: 'Grep',
-            tool_use_id: 'b',
-            agentId: 'c',
-            pattern: 'x',
-            path: 'src',
-        };
+        const turned = { limit: 9, pattern: 'x', path: 'src' };
+        const call = { tool: 'Grep', answer: 'found' };
 
-        expect(buildCallKey('Grep', input)).toBe('Grep\npath=src\npattern=x');
-        expect(buildCallKey('Grep', event)).toBe('Grep\npath=src\npattern=x');
+        expect([
+            buildCallKey({ ...call, input }),
+            buildCallKey({ ...call, input: turned }),
+            buildCallKey({ ...call, input, answer: 'none' }),
+        ]).toEqual([
+            'Grep\n5\npath=src\npattern=x',
+            'Grep\n5\npath=src\npattern=x',
+            'Grep\n4\npath=src\npattern=x',
+        ]);
     });
 
     test('reports the share fetched again', () => {

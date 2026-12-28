@@ -20,14 +20,15 @@ A Claude Code mod in TypeScript. Claude Code loads `src/index.ts` directly throu
 
 ## How it works
 
-1. `src/mod/hooks.ts` holds every hook on a turn, a prompt, a tool call and a compaction. Claude Code allows one hook per event without a matcher, so new behavior on these events goes there.
-2. After each tool call in the main conversation, `src/mod/context.ts` measures the context and may add a nudge behind the result. `src/mod/recording.ts` saves what the user picked or refused, and marks the checkpoint outdated.
-3. `src/mod/tools.ts` answers the three tools. `trim` and `compact` only queue an action, because Claude Code refuses to compact while a turn runs.
-4. When the session goes idle, `src/mod/actions.ts` starts the queued action, asks for a compaction and then resumes the agent. An action is `queued`, then `running`. A prompt from the user or an interrupted turn cancels it in either state.
-5. The compaction hook knows its own request by `next.origin`. It answers a trim itself, with the old results cleared and no summary written. Every other compaction gets a summary, and `src/mod/memory.ts` puts back what was lost.
-6. `src/mod/counts.ts` keeps the counts that `/recontext` shows in `$.store`, shared by all sessions.
+1. `src/mod/hooks.ts` holds every hook on a step, a turn, a prompt and a reply from the user. `src/mod/compaction.ts` holds the one on compactions. Claude Code allows one hook per event without a matcher, so new behavior on these events goes there.
+2. After each step of the main conversation, `src/mod/context.ts` measures the context and may add a nudge behind the results. A step is one model request and all the tools it called.
+3. `src/mod/recording.ts` saves what the user typed, picked or refused. Nobody waits for it.
+4. `src/mod/tools.ts` answers the three tools. `trim` and `compact` only queue an action, because Claude Code refuses to compact while a turn runs.
+5. When the session goes idle, `src/mod/actions.ts` starts the queued action, asks for a compaction and then resumes the agent. An action is `queued`, then `running`. A prompt from the user or an interrupted turn cancels it in either state, and one from another conversation is dropped.
+6. The compaction hook knows its own request by `next.origin`. It answers a trim itself, with the old results cleared and no summary written. Every other compaction gets a summary, and `src/mod/memory.ts` puts back what was lost.
+7. `src/mod/counts.ts` keeps the counts that `/recontext` shows in `$.store`, shared by all sessions.
 
-Each atom lives in the one file that reads and changes it, because the validator needs that.
+What the user said and the checkpoint live in atoms, because they must come back with the conversation. Everything else lives in the module, keyed by the time its session started.
 
 ## Commands
 

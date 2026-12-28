@@ -5,14 +5,22 @@ import {
     CHECKPOINT_TOOL,
     COMPACT_TOOL,
     isOwnTool,
+    isSavingTool,
     TRIM_TOOL,
 } from '../src/core/tool_names.ts';
 
-describe('isOwnTool', { tags: ['core', 'unit'] }, () => {
+const TOOLS = [CHECKPOINT_TOOL, TRIM_TOOL, COMPACT_TOOL, 'Bash'];
+
+describe('tool names', { tags: ['core', 'unit'] }, () => {
     test('knows its own tools from any other', () => {
-        const tools = [CHECKPOINT_TOOL, TRIM_TOOL, COMPACT_TOOL, 'Bash'];
-        const answers = tools.map((tool) => isOwnTool(tool));
+        const answers = TOOLS.map((tool) => isOwnTool(tool));
 
         expect(answers).toEqual([true, true, true, false]);
+    });
+
+    test('knows which tools save a checkpoint', () => {
+        const answers = TOOLS.map((tool) => isSavingTool(tool));
+
+        expect(answers).toEqual([true, false, true, false]);
     });
 });

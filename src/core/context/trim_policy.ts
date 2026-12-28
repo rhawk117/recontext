@@ -3,15 +3,9 @@ import type { Fill, FillLevel } from './fill';
 import { countTokens } from './trim';
 import type { TrimPlan } from './trim';
 
-export interface TrimRequest {
-    readonly plan: TrimPlan;
-    readonly fill: Fill;
-    readonly level: FillLevel;
-}
-
 const SMALLEST_SHARE = 0.4;
 
-const PLENTY_OF_ROOM =
+export const PLENTY_OF_ROOM =
     'Nothing was queued, because there is plenty of room. Carry on with the task.';
 
 const TOO_LITTLE_TO_CLEAR =
@@ -21,17 +15,7 @@ export function isWorthTrimming(plan: TrimPlan, fill: Fill): boolean {
     return plan.length > 0 && countTokens(plan) >= fill.tokens * SMALLEST_SHARE;
 }
 
-export function findTrimProblem(request: TrimRequest): string | null {
-    const { plan, fill, level } = request;
-
-    if (level === 'calm') {
-        return PLENTY_OF_ROOM;
-    }
-
-    if (isWorthTrimming(plan, fill)) {
-        return null;
-    }
-
+export function describeSmallTrim(level: FillLevel): string {
     if (level === 'compact') {
         return `${TOO_LITTLE_TO_CLEAR} Call ${COMPACT_TOOL} instead.`;
     }

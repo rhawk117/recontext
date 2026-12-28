@@ -1,8 +1,8 @@
-import { atom, read, update } from 'claude-code';
-import type { Atom, EngineInterface, On } from 'claude-code';
+import type { EngineInterface, On } from 'claude-code';
 
 import type { TrimPlan } from '../core/context/trim';
 import { buildCallKey } from '../core/usage/call_key';
+import type { AnsweredCall } from '../core/usage/call_key';
 import {
     addCounts,
     describeTrim,
@@ -10,14 +10,11 @@ import {
     renderCounts,
 } from '../core/usage/counts';
 import type { CountChange } from '../core/usage/counts';
-import { describeError } from './errors';
+import { runUnawaited } from './errors';
 
 const STORE_KEY = 'counts';
 
-const clearedCalls: Atom<readonly string[]> = atom(
-    { plugin: 'recontext', key: 'clearedCalls' },
-    [],
-);
+const clearedCalls = new Map<number, Set<string>>();
 
 async function store($: EngineInterface, change: CountChange): Promise<void> {
     const held = await $.store.get(STORE_KEY, { isVersioned: true });
@@ -31,43 +28,41 @@ async function store($: EngineInterface, change: CountChange): Promise<void> {
     }
 }
 
-export async function changeCounts(
-    $: EngineInterface,
-    change: CountChange,
-): Promise<void> {
-    await store($, change).catch((error: unknown) => {
-        $.ui.log(
-            `recontext could not update its counts: ${describeError(error)}`,
-        );
-    });
+export function changeCounts($: EngineInterface, change: CountChange): void {
+    runUnawaited($, store($, change));
 }
 
-export async function countTrim(
+export function countTrim(
     $: EngineInterface,
+    session: number,
     plan: TrimPlan,
-): Promise<void> {
-    const keys = plan.map(({ call }) => buildCallKey(call.tool, call.input));
+): void {
+    const keys = plan.map(({ call, result }) =>
+        buildCallKey({ ...call, answer: result.text }),
+    );
+    const earlier = clearedCalls.get(session) ?? [];
 
-    await update($, clearedCalls, (current) => [...current, ...keys]);
-    await changeCounts($, describeTrim(plan));
+    clearedCalls.set(session, new Set([...earlier, ...keys]));
+    changeCounts($, describeTrim(plan));
 }
 
-export async function countRefetch(
+export function countRefetches(
     $: EngineInterface,
-    callKey: string,
-): Promise<void> {
-    const calls = await read($, clearedCalls);
+    session: number,
+    calls: () => readonly AnsweredCall[],
+): void {
+    const cleared = clearedCalls.get(session);
 
-    if (!calls.includes(callKey)) {
+    if (cleared == null || cleared.size === 0) {
         return;
     }
 
-    await update($, clearedCalls, (current) => {
-        const position = current.indexOf(callKey);
+    const keys = calls().map((call) => buildCallKey(call));
+    const refetches = keys.filter((key) => cleared.delete(key)).length;
 
-        return current.filter((_, index) => index !== position);
-    });
-    await changeCounts($, { refetches: 1 });
+    if (refetches > 0) {
+        changeCounts($, { refetches });
+    }
 }
 
 export async function registerCommand($: EngineInterface): Promise<void> {

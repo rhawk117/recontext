@@ -1,11 +1,7 @@
 import { CHECKPOINT_TOOL, COMPACT_TOOL, TRIM_TOOL } from '../tool_names';
 import type { FillLevel } from './fill';
 
-export interface NudgeSituation {
-    readonly level: Exclude<FillLevel, 'calm'>;
-    readonly canResume: boolean;
-    readonly isTrimWorthwhile: boolean;
-}
+export type Advice = 'save' | 'trim' | 'compact';
 
 const TRIM = `Your context holds many old tool results. When the current step is done, save a checkpoint with ${CHECKPOINT_TOOL}, then call ${TRIM_TOOL}. It clears those results, keeps your recent ones, every error and all messages, and resumes you straight after.`;
 
@@ -24,22 +20,22 @@ export const NEW_WORK_HINT: string = `If this request starts separate work, firs
 const SMALLEST_HINT_TOKENS = 72_000;
 const HINT_INTERVAL_TOKENS = 20_000;
 
-function chooseAdvice(situation: NudgeSituation): readonly string[] {
-    const { level, canResume, isTrimWorthwhile } = situation;
+const PARTS: Readonly<Record<Advice, readonly string[]>> = {
+    save: [SAVE, HABITS, DEPTH],
+    trim: [TRIM, HABITS, DEPTH],
+    compact: [COMPACT, DEPTH],
+};
 
-    if (canResume && level === 'compact') {
-        return [COMPACT];
+export function findAdvice(level: FillLevel, canResume: boolean): Advice {
+    if (!canResume || level === 'calm') {
+        return 'save';
     }
 
-    if (canResume && isTrimWorthwhile) {
-        return [TRIM, HABITS];
-    }
-
-    return [SAVE, HABITS];
+    return level;
 }
 
-export function composeNudge(situation: NudgeSituation): string {
-    return [...chooseAdvice(situation), DEPTH].join(' ');
+export function composeNudge(advice: Advice): string {
+    return PARTS[advice].join(' ');
 }
 
 export function isNewWorkHintDue(tokens: number, hintedAt: number): boolean {

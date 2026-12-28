@@ -7,18 +7,8 @@ export interface SlashCommand {
     readonly args: string;
 }
 
-const USER_ORIGINS: ReadonlySet<string> = new Set([
-    'composer',
-    'bridge',
-    'sdk',
-]);
-
 const NO_PREFERENCE = '[No preference]';
 const REFUSAL_MARK = 'the user said:';
-
-export function isFromUser(origin: string): boolean {
-    return USER_ORIGINS.has(origin);
-}
 
 export function readCommand({ name, args }: SlashCommand): string | null {
     const text = readText(args);

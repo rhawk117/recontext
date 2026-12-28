@@ -15,24 +15,8 @@ declare module 'claude-code' {
         readonly droppedCount: number;
     }
 
-    type RecontextAction =
-        | { readonly kind: 'trim'; readonly keep: readonly string[] }
-        | { readonly kind: 'compact' };
-
     interface PluginState {
         recontext: {
-            actionState:
-                | { readonly status: 'none' }
-                | {
-                      readonly status: 'queued' | 'running';
-                      readonly action: RecontextAction;
-                  };
-            agentTasks: StateFamily<RecontextMessageLog>;
-            announcedLevel: 'calm' | 'trim' | 'compact';
-            canResume: boolean;
-            clearedCalls: readonly string[];
-            compactionPoint: number | null;
-            hintedAt: number;
             savedCheckpoint: {
                 readonly checkpoint: RecontextCheckpoint;
                 readonly isCurrent: boolean;

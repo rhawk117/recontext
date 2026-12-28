@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code';
 import type { Atom, EngineInterface } from 'claude-code';
 
 import type { Message } from '../core/context/transcript';
-import { outdate } from '../core/memory/checkpoint';
+import { hasWorkSinceSave, outdate } from '../core/memory/checkpoint';
 import type { Checkpoint, SavedCheckpoint } from '../core/memory/checkpoint';
 import {
     addMessage,
@@ -11,6 +11,11 @@ import {
 } from '../core/memory/message_log';
 import type { MessageLog } from '../core/memory/message_log';
 import { renderRecap } from '../core/memory/recap';
+
+export interface Compaction {
+    readonly before: readonly Message[];
+    readonly kept: readonly Message[];
+}
 
 const savedCheckpoint: Atom<SavedCheckpoint | null> = atom(
     { plugin: 'recontext', key: 'savedCheckpoint' },
@@ -22,6 +27,8 @@ const userMessages: Atom<MessageLog> = atom(
     EMPTY_LOG,
 );
 
+const agentTasks = new Map<string, MessageLog>();
+
 export async function saveCheckpoint(
     $: EngineInterface,
     checkpoint: Checkpoint,
@@ -31,14 +38,19 @@ export async function saveCheckpoint(
     });
 }
 
-export async function outdateCheckpoint($: EngineInterface): Promise<void> {
+async function settleCheckpoint(
+    $: EngineInterface,
+    before: readonly Message[],
+): Promise<SavedCheckpoint | null> {
     const saved = await read($, savedCheckpoint);
 
-    if (saved?.isCurrent === true) {
-        await update($, savedCheckpoint, (current) => outdate(current), {
-            lasts: 'transcript',
-        });
+    if (saved?.isCurrent !== true || !hasWorkSinceSave(before)) {
+        return saved;
     }
+
+    return update($, savedCheckpoint, (current) => outdate(current), {
+        lasts: 'transcript',
+    });
 }
 
 export async function logUserMessage(
@@ -61,23 +73,20 @@ export async function logAgentTask(
     text: string,
 ): Promise<void> {
     const sentAt = await $.clock.now();
+    const log = agentTasks.get(agentId) ?? EMPTY_LOG;
 
-    await update(
-        $,
-        { plugin: 'recontext', key: 'agentTasks', id: agentId },
-        (current) => addMessage(current ?? EMPTY_LOG, { sentAt, text }),
-    );
+    agentTasks.set(agentId, addMessage(log, { sentAt, text }));
 }
 
 export async function restoreMain(
     $: EngineInterface,
-    kept: readonly Message[],
+    { before, kept }: Compaction,
 ): Promise<void> {
-    const log = await read($, userMessages);
-    const text = renderRecap({
-        checkpoint: await read($, savedCheckpoint),
-        lost: findLostMessages(log, kept),
-    });
+    const [log, checkpoint] = await Promise.all([
+        read($, userMessages),
+        settleCheckpoint($, before),
+    ]);
+    const text = renderRecap({ checkpoint, lost: findLostMessages(log, kept) });
 
     await $.session.append({
         message: { type: 'user', content: [{ type: 'text', text }] },
@@ -89,14 +98,10 @@ export async function restoreAgent(
     agentId: string,
     kept: readonly Message[],
 ): Promise<void> {
-    const log = await read($, {
-        plugin: 'recontext',
-        key: 'agentTasks',
-        id: agentId,
-    });
+    const log = agentTasks.get(agentId) ?? EMPTY_LOG;
     const text = renderRecap({
         checkpoint: null,
-        lost: findLostMessages(log ?? EMPTY_LOG, kept),
+        lost: findLostMessages(log, kept),
     });
 
     await $.session.append({

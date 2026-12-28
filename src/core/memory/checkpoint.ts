@@ -1,6 +1,8 @@
+import type { Message, ToolCall } from '../context/transcript';
 import { readText, readTexts } from '../input';
 import type { Fields } from '../input';
 import { joinSections, renderList } from '../sections';
+import { isOwnTool, isSavingTool } from '../tool_names';
 
 export interface Checkpoint {
     readonly goal: string;
@@ -34,6 +36,17 @@ export function readCheckpoint(input: Fields): Checkpoint | null {
         facts: readTexts(input['facts']),
         next,
     };
+}
+
+function isSave({ tool, input }: ToolCall): boolean {
+    return isSavingTool(tool) && readCheckpoint(input) !== null;
+}
+
+export function hasWorkSinceSave(transcript: readonly Message[]): boolean {
+    const calls = transcript.flatMap(({ toolUses }) => toolUses);
+    const lastSave = calls.findLastIndex((call) => isSave(call));
+
+    return calls.slice(lastSave + 1).some(({ tool }) => !isOwnTool(tool));
 }
 
 export function outdate(saved: SavedCheckpoint | null): SavedCheckpoint | null {

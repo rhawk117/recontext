@@ -7,6 +7,7 @@ import type { TrimPlan } from '../../src/core/context/trim.ts';
 
 const LARGEST_LIMIT = 1_000_000;
 const LONGEST_RESULT = 4000;
+const CHARACTERS_PER_TOKEN = 4;
 
 export interface Call {
     readonly path: string;
@@ -83,6 +84,10 @@ export function transcriptOf(made: readonly Call[]): readonly Message[] {
 export function planOf(...tokens: readonly number[]): TrimPlan {
     return tokens.map((count, index) => ({
         call: { tool_use_id: `call-${index}`, tool: 'Read', input: {} },
-        tokens: count,
+        result: {
+            tool_use_id: `call-${index}`,
+            text: 'x'.repeat(count * CHARACTERS_PER_TOKEN),
+            isError: false,
+        },
     }));
 }

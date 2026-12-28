@@ -7,7 +7,7 @@ export interface TrimOptions {
 
 export interface ClearableResult {
     readonly call: ToolCall;
-    readonly tokens: number;
+    readonly result: ToolResult;
 }
 
 export type TrimPlan = readonly ClearableResult[];
@@ -39,43 +39,63 @@ function mentions(call: ToolCall, wanted: string): boolean {
     );
 }
 
-function isClearable(result: ToolResult, call: ToolCall): boolean {
-    return !result.isError && result.text.length > describeCleared(call).length;
+function isClearable(
+    { call, result }: ClearableResult,
+    keep: readonly string[],
+): boolean {
+    return (
+        !result.isError &&
+        result.text.length > describeCleared(call).length &&
+        !keep.some((wanted) => mentions(call, wanted))
+    );
+}
+
+function indexCalls(
+    messages: readonly Message[],
+): ReadonlyMap<string, ToolCall> {
+    const calls = new Map<string, ToolCall>();
+
+    for (const { toolUses } of messages) {
+        for (const call of toolUses) {
+            calls.set(call.tool_use_id, call);
+        }
+    }
+
+    return calls;
 }
 
 export function planTrim(
     messages: readonly Message[],
     { keepRecent, keep }: TrimOptions,
 ): TrimPlan {
-    const calls = messages.flatMap((message) => message.toolUses);
-    const callsById = new Map(calls.map((call) => [call.tool_use_id, call]));
+    const calls = indexCalls(messages);
+    const plan: ClearableResult[] = [];
 
-    return findOldResults(messages, keepRecent).flatMap((result) => {
-        const call = callsById.get(result.tool_use_id);
+    for (const result of findOldResults(messages, keepRecent)) {
+        const call = calls.get(result.tool_use_id);
 
-        if (call == null || !isClearable(result, call)) {
-            return [];
+        if (call != null && isClearable({ call, result }, keep)) {
+            plan.push({ call, result });
         }
+    }
 
-        if (keep.some((wanted) => mentions(call, wanted))) {
-            return [];
-        }
-
-        return [{ call, tokens: estimateTokens(result.text) }];
-    });
+    return plan;
 }
 
 export function countTokens(plan: TrimPlan): number {
-    return plan.reduce((total, { tokens }) => total + tokens, 0);
+    return plan.reduce(
+        (total, { result }) => total + estimateTokens(result.text),
+        0,
+    );
 }
 
-type Placeholders = ReadonlyMap<string, string>;
+type Placeholders = ReadonlyMap<ToolResult, string>;
 
 function clearResult(
     result: ToolResult,
     placeholders: Placeholders,
 ): ToolResult {
-    const text = placeholders.get(result.tool_use_id);
+    const text = placeholders.get(result);
 
     if (text == null) {
         return result;
@@ -87,7 +107,7 @@ function clearResult(
 function clearMessage(message: Message, placeholders: Placeholders): Message {
     const { role, text, toolUses, toolResults = [] } = message;
 
-    if (!toolResults.some(({ tool_use_id: id }) => placeholders.has(id))) {
+    if (!toolResults.some((result) => placeholders.has(result))) {
         return message;
     }
 
@@ -104,7 +124,7 @@ export function applyTrim(
     plan: TrimPlan,
 ): readonly Message[] {
     const placeholders = new Map(
-        plan.map(({ call }) => [call.tool_use_id, describeCleared(call)]),
+        plan.map(({ call, result }) => [result, describeCleared(call)]),
     );
 
     return messages.map((message) => clearMessage(message, placeholders));

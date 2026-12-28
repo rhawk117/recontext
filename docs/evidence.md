@@ -89,9 +89,42 @@ No study tested this mod, and almost none used current Claude models. Most ran o
 
 ## Measuring itself
 
-| Choice                                                                                                         | Grade | Evidence                                                                                                                                                     | Limits                                                                                                                                                                   |
-| -------------------------------------------------------------------------------------------------------------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Count trims, cleared results, compactions, and cleared results that are fetched again. `/recontext` shows them | None  | Many rows here end in "Tune it", and [3] found that the right number of results to keep depends on the agent. Counting refetches shows whether 10 is too few | A refetch is a read-only call with the same text arguments, so another part of the same file counts, and so does a file read again after an edit. Only counts are stored |
+| Choice                                                                                                         | Grade | Evidence                                                                                                                                                     | Limits                                                                                                                                                               |
+| -------------------------------------------------------------------------------------------------------------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Count trims, cleared results, compactions, and cleared results that are fetched again. `/recontext` shows them | None  | Many rows here end in "Tune it", and [3] found that the right number of results to keep depends on the agent. Counting refetches shows whether 10 is too few | A refetch is the same call with the same text arguments and an answer of the same length. A file that changed size in between does not count. Only counts are stored |
+
+## Speed
+
+Measured on 24 December 2026 with a stand-in for Claude Code that runs the mod in a real worker thread and sends every call across. Real times will differ. The number of calls will not.
+
+The floor is a mod without logic that hears the same events and makes only the calls the features need. Medians in microseconds, over 150 to 3,000 runs:
+
+| Event                                 | Before | Now   | Floor | Calls before | Calls now |
+| ------------------------------------- | ------ | ----- | ----- | ------------ | --------- |
+| A step with 1 tool                    | 330    | 88    | 86    | 6            | 1         |
+| A step with 4 tools                   | 619    | 143   | 140   | 36           | 1         |
+| A step in a subagent                  | 166    | 139   | 139   | 0            | 0         |
+| Your prompt                           | 1,071  | 236   | 227   | 11           | 4         |
+| A subagent starts                     | 321    | 87    | 80    | 3            | 1         |
+| Session start                         | 332    | 136   | 135   | 6            | 4         |
+| The step that crosses the trim level  | 2,896  | 2,442 | 2,296 | 7            | 2         |
+| Claude calls `trim`                   | 2,716  | 2,423 | 2,275 | 5            | 2         |
+| A compaction, without its own summary | 5,324  | 4,931 | 4,771 | 7            | 7         |
+
+A session of 40 prompts, about 540 steps, two trims and a compaction waited 363 ms for recontext before and 126 ms now. Engine calls went from 8,004 to 663.
+
+| Choice                                                                           | Grade    | Evidence                                                                                                                                                                                                        | Limits                                                                                                 |
+| -------------------------------------------------------------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| Hear about a step once it is over, not about every tool call                     | Platform | A hook that may match a tool turns off background web fetches and searches for it, and the live output of server tools [37]. Four parallel calls also fought over the same stored values and retried (own test) | It needs `classic.PostToolBatch`, which Claude Code skips where it also skips the compaction hook [38] |
+| Ask for the compaction point once per window size and compaction, not every turn | Platform | It comes with an estimate of the whole context. The plain call is free [37]                                                                                                                                     | A change of the auto-compaction setting shows after the next compaction                                |
+| Keep levels, hints and the queued action in the module                           | Own test | Reading and writing them cost four calls per tool                                                                                                                                                               | A reload of the mod loses them                                                                         |
+| Find out if a checkpoint is outdated when the conversation is compacted          | Own test | The transcript shows it, so no tool call has to record it. All 22 scenarios gave the same result as before                                                                                                      |                                                                                                        |
+| Record messages, tasks and counts without making anyone wait                     | Own test | Nothing in the answer depends on them                                                                                                                                                                           | A crash right after a prompt can lose that prompt from the list                                        |
+
+Each of the 13 hooks and 15 kinds of engine call was removed in turn, and every removal broke at least one of 22 scenarios. Two savings are known and were left out:
+
+- A running tally of result sizes would save the 2 ms transcript read when a level is crossed, about once per 250k tokens. It would be a second way to compute what `planTrim` computes, and wrong after a resume.
+- Delivering a nudge one step late would save the one call per step, about 40 microseconds. A single large result could then trigger the automatic compaction first.
 
 ## Left out
 
@@ -120,6 +153,7 @@ All ran on 24 December 2026 with Claude subagents in place of a real session. Th
 
 ## Set by Claude Code
 
+- On a Team or Enterprise login, or with managed settings, Claude Code runs no hook on `session.compact` or `classic.PostToolBatch` for a mod the user installed [38].
 - `trim` and `compact` are missing from `claude -p` runs, because ending the turn ends the run.
 - The tools load up front, because Claude reads a deferred tool's description only after searching for it.
 - `trim` and `compact` wait until the session is idle, because Claude Code refuses to compact while a turn runs. A session with a background agent at work is not idle.
@@ -127,6 +161,7 @@ All ran on 24 December 2026 with Claude subagents in place of a real session. Th
 
 ## What the evidence changed
 
+- The mod no longer hooks every tool call. See Speed.
 - The mod ships one agent and no skills. Three ideas for skills and checks were tested and dropped [33].
 - During a task, compacting is suggested only from 85%. Before, it started at 70% whenever a trim would free too little [20].
 - For a short while Claude could not compact below 85% at all. That read [20] too broadly: it forced compaction in the middle of tasks. Agents that chose their own moment did fine at 72k [31], so the limit is gone.
@@ -179,3 +214,5 @@ Read at the source, in full or in the parts that matter, unless marked.
 34. [Slipstream](https://arxiv.org/html/2605.08580)
 35. [Small models as delegates, arXiv 2611.33098](https://arxiv.org/abs/2611.33098) (read by a research agent only)
 36. [Claude Code subagents](https://code.claude.com/docs/en/sub-agents)
+37. [Mods API type declarations](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts), read in the 2.1.345 copy in `vendor/`
+38. [Manage mods for your organization](https://code.claude.com/docs/en/plugins/mods/admin)

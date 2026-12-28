@@ -1,57 +1,27 @@
-import type {
-    EngineInterface,
-    PromptSubmitInput,
-    ToolCallInput,
-    ToolCallResult,
-    TurnStartInput,
-} from 'claude-code';
+import type { EngineInterface, PromptSubmitInput } from 'claude-code';
 
 import { readText } from '../core/input';
 import {
-    isFromUser,
     readCommand,
     readDialogReply,
     readRefusal,
 } from '../core/memory/user_input';
-import { isOwnTool } from '../core/tool_names';
-import { buildCallKey } from '../core/usage/call_key';
-import { refreshCompactionPoint } from './context';
-import { countRefetch } from './counts';
-import { logAgentTask, logUserMessage, outdateCheckpoint } from './memory';
+import { logUserMessage } from './memory';
 
-const QUESTION_TOOL = 'AskUserQuestion';
-
-export function isUserPrompt({ origin, isMeta }: PromptSubmitInput): boolean {
-    return isMeta !== true && isFromUser(origin.kind);
+export interface ToolError {
+    readonly tool: string;
+    readonly text: string;
 }
 
 export function startsTurn({ command, turnId }: PromptSubmitInput): boolean {
     return command == null && turnId == null;
 }
 
-export async function recordTurnStart(
-    $: EngineInterface,
-    { agentId, text }: TurnStartInput,
-): Promise<void> {
-    if (agentId == null) {
-        await refreshCompactionPoint($);
-
-        return;
-    }
-
-    const task = readText(text);
-
-    if (task !== null) {
-        await logAgentTask($, agentId, task);
-    }
-}
-
 export async function recordPrompt(
     $: EngineInterface,
-    prompt: PromptSubmitInput,
+    { command }: PromptSubmitInput,
     entered: string,
 ): Promise<void> {
-    const { command } = prompt;
     const text = command == null ? readText(entered) : readCommand(command);
 
     if (text !== null) {
@@ -59,40 +29,24 @@ export async function recordPrompt(
     }
 }
 
-function readReply(tool: string, answer: ToolCallResult): string | null {
-    if (answer.deny != null) {
-        return readRefusal(tool, answer.deny);
-    }
-
-    if (answer.isError === true) {
-        return readRefusal(tool, answer.text ?? '');
-    }
-
-    if (tool === QUESTION_TOOL) {
-        return readDialogReply(answer.result);
-    }
-
-    return null;
-}
-
-export async function recordCall(
+export async function recordDialog(
     $: EngineInterface,
-    call: ToolCallInput,
-    answer: ToolCallResult,
+    result: unknown,
 ): Promise<void> {
-    if (isOwnTool(call.tool)) {
-        return;
-    }
-
-    const reply = readReply(call.tool, answer);
-
-    await outdateCheckpoint($);
+    const reply = readDialogReply(result);
 
     if (reply !== null) {
         await logUserMessage($, reply);
     }
+}
 
-    if (answer.isReadOnly === true) {
-        await countRefetch($, buildCallKey(call.tool, { ...call }));
+export async function recordRefusal(
+    $: EngineInterface,
+    { tool, text }: ToolError,
+): Promise<void> {
+    const refusal = readRefusal(tool, text);
+
+    if (refusal !== null) {
+        await logUserMessage($, refusal);
     }
 }

@@ -2,10 +2,14 @@ export type Action =
     | { readonly kind: 'trim'; readonly keep: readonly string[] }
     | { readonly kind: 'compact' };
 
+export interface Assignment {
+    readonly session: number;
+    readonly action: Action;
+}
+
 export type ActionState =
     | { readonly status: 'none' }
-    | { readonly status: 'queued'; readonly action: Action }
-    | { readonly status: 'running'; readonly action: Action };
+    | ({ readonly status: 'queued' | 'running' } & Assignment);
 
 export const NO_ACTION: ActionState = { status: 'none' };
 
@@ -18,12 +22,16 @@ const TRIMMED =
 const COMPACTED =
     'The conversation was compacted, and what you saved is back in your context. Carry on from there.';
 
-export function startAction(state: ActionState): ActionState {
+export function startAction(state: ActionState, session: number): ActionState {
     if (state.status !== 'queued') {
         return state;
     }
 
-    return { status: 'running', action: state.action };
+    if (state.session !== session) {
+        return NO_ACTION;
+    }
+
+    return { ...state, status: 'running' };
 }
 
 export function describeDone(action: Action): string {
