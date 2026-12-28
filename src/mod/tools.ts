@@ -15,6 +15,7 @@ import { queueAction } from './actions';
 import { planTrimNow, readContext, setCanResume } from './context';
 import { registerCommand } from './counts';
 import { saveCheckpoint } from './memory';
+import { loadToolUse } from './tool_loading';
 import { CHECKPOINT_SPEC, COMPACT_SPEC, TRIM_SPEC } from './tool_specs';
 
 const FAILED = {
@@ -116,6 +117,7 @@ export function registerTools(on: On, settings: Settings): void {
         await Promise.all([
             registerSpecs($, e.isInteractive),
             registerCommand($),
+            loadToolUse($),
         ]);
 
         return next(e);

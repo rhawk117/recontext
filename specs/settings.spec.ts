@@ -30,6 +30,7 @@ describe('readSettings', { tags: ['core', 'property'] }, () => {
             const expected = {
                 ...DEFAULT_SETTINGS,
                 keepRecent: chosen.keepRecent,
+                unusedDays: chosen.unusedDays,
             };
 
             expect([readSettings(swapped), readSettings(tied)]).toEqual([
@@ -54,14 +55,23 @@ describe('readSettings', { tags: ['core', 'property'] }, () => {
 });
 
 describe('readSettings', { tags: ['core', 'unit'] }, () => {
-    test('accepts one as the smallest count', () => {
+    test('accepts one as the smallest count, and no days at all', () => {
         const smallest = {
             trimPercent: 1,
             compactPercent: 99,
             keepRecent: 1,
+            unusedDays: 0,
         };
 
         expect(readSettings({ ...smallest })).toEqual(smallest);
+    });
+
+    test('takes the default for days that are not a whole number from zero', () => {
+        const refused = [-1, 1.5, '30', null].map(
+            (unusedDays) => readSettings({ unusedDays }).unusedDays,
+        );
+
+        expect(refused).toEqual([30, 30, 30, 30]);
     });
 
     test('refuses a threshold at the compaction point itself', () => {

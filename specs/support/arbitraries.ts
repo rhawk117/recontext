@@ -23,18 +23,14 @@ export function fill(): fc.Arbitrary<Fill> {
 }
 
 export function settings(): fc.Arbitrary<Settings> {
-    const trimPercent = fc.integer({ min: 1, max: 98 });
-    const keepRecent = fc.integer({ min: 1, max: 12 });
-
-    return fc.tuple(trimPercent, keepRecent).chain(([trim, recent]) => {
-        const compactPercent = fc.integer({ min: trim + 1, max: 99 });
-
-        return compactPercent.map((compact) => ({
-            trimPercent: trim,
-            compactPercent: compact,
-            keepRecent: recent,
-        }));
-    });
+    return fc.integer({ min: 1, max: 98 }).chain((trimPercent) =>
+        fc.record({
+            trimPercent: fc.constant(trimPercent),
+            compactPercent: fc.integer({ min: trimPercent + 1, max: 99 }),
+            keepRecent: fc.integer({ min: 1, max: 12 }),
+            unusedDays: fc.integer({ min: 0, max: 365 }),
+        }),
+    );
 }
 
 export function calls(): fc.Arbitrary<readonly Call[]> {

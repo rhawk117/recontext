@@ -1,6 +1,7 @@
 import type { EngineInterface, On } from 'claude-code';
 
 import type { TrimPlan } from '../core/context/trim';
+import type { Settings } from '../core/settings';
 import { buildCallKey } from '../core/usage/call_key';
 import type { AnsweredCall } from '../core/usage/call_key';
 import {
@@ -10,26 +11,22 @@ import {
     renderCounts,
 } from '../core/usage/counts';
 import type { CountChange } from '../core/usage/counts';
+import { renderHeldTools } from '../core/usage/tool_use';
 import { runUnawaited } from './errors';
+import { changeStored } from './stored';
+import { listHeldTools } from './tool_loading';
 
 const STORE_KEY = 'counts';
 
 const clearedCalls = new Map<number, Set<string>>();
 
-async function store($: EngineInterface, change: CountChange): Promise<void> {
-    const held = await $.store.get(STORE_KEY, { isVersioned: true });
-    const counts = addCounts(readCounts(held.value), change);
-    const { isSet } = await $.store.set(STORE_KEY, counts, {
-        ifVersion: held.version,
+export function changeCounts($: EngineInterface, change: CountChange): void {
+    const saving = changeStored($, {
+        key: STORE_KEY,
+        change: (stored) => ({ ...addCounts(readCounts(stored), change) }),
     });
 
-    if (!isSet) {
-        await store($, change);
-    }
-}
-
-export function changeCounts($: EngineInterface, change: CountChange): void {
-    runUnawaited($, store($, change));
+    runUnawaited($, saving);
 }
 
 export function countTrim(
@@ -72,10 +69,15 @@ export async function registerCommand($: EngineInterface): Promise<void> {
     });
 }
 
-export function registerCounts(on: On): void {
+export function registerCounts(on: On, { unusedDays }: Settings): void {
     on('command.run', { command: 'recontext' }, async ($) => {
-        const counts = readCounts(await $.store.get(STORE_KEY));
+        const [stored, held] = await Promise.all([
+            $.store.get(STORE_KEY),
+            listHeldTools($),
+        ]);
+        const counts = renderCounts(readCounts(stored));
+        const tools = renderHeldTools(held, unusedDays);
 
-        return { text: renderCounts(counts), isTextDisplayOnly: true };
+        return { text: `${counts}\n${tools}`, isTextDisplayOnly: true };
     });
 }
