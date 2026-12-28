@@ -1,0 +1,8 @@
+.cache
+.claude-plugin/types
+.stryker-tmp
+bun.lock
+coverage
+node_modules
+reports
+vendor
