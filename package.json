@@ -1,0 +1,42 @@
+{
+    "name": "recontext",
+    "version": "0.1.0",
+    "private": true,
+    "description": "Development tooling for the recontext Claude Code mod.",
+    "license": "Apache-2.0",
+    "type": "module",
+    "packageManager": "bun@1.4.5",
+    "engines": {
+        "node": ">=26.15.0"
+    },
+    "scripts": {
+        "lint": "prek run --all-files --group lint",
+        "format": "prek run --all-files --group format",
+        "typecheck": "tsc -p . && tsc -p src && tsc -p tests",
+        "validate": "claude plugin validate . --strict",
+        "test": "MOD_TIER=standard vitest run",
+        "test:smoke": "MOD_TIER=smoke vitest run --tags-filter='!slow'",
+        "test:deep": "MOD_TIER=deep vitest run",
+        "test:mod": "claude plugin test .",
+        "mutate": "MOD_TIER=smoke MOD_SEED=20261224 stryker run",
+        "mutate:incremental": "MOD_TIER=smoke MOD_SEED=20261224 stryker run --incremental",
+        "hooks": "prek install"
+    },
+    "devDependencies": {
+        "@anthropic-ai/claude-code": "2.1.345",
+        "@fast-check/vitest": "0.6.2",
+        "@j178/prek": "0.6.1",
+        "@stryker-mutator/core": "10.1.1",
+        "@stryker-mutator/vitest-runner": "10.1.1",
+        "@stylistic/eslint-plugin": "6.1.0",
+        "@types/node": "26.6.12",
+        "eslint-plugin-sonarjs": "4.2.3",
+        "fast-check": "4.11.0",
+        "markdownlint-cli2": "0.24.2",
+        "oxlint": "1.96.0",
+        "oxlint-tsgolint": "7.0.2009",
+        "prettier": "3.10.2",
+        "typescript": "7.0.2",
+        "vitest": "5.1.2"
+    }
+}
