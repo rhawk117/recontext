@@ -1,143 +1,7 @@
-import { describe, expect, mock, test } from 'claude-code/testing';
-import type { MockClock, Plugin } from 'claude-code/testing';
-import type { EventOf, On, SessionMessage } from 'claude-code';
+import { describe, expect, test } from 'claude-code/testing';
+import type { EventOf } from 'claude-code';
 
-const LONG_RESULT = 'x'.repeat(80_000);
-
-const CHECKPOINT = {
-    goal: 'Fix the login test',
-    constraints: ['Leave the API alone (user)'],
-    state: 'Cause found',
-    facts: ['Mocking the clock failed'],
-    next: 'Patch auth.ts',
-};
-
-const INTERRUPTED_TURN = {
-    turnId: 'turn-1',
-    reason: 'aborted',
-    answer: '',
-    durationMs: 0,
-    isAborted: true,
-} as const;
-
-interface Host {
-    readonly clock: MockClock;
-    readonly prompts: readonly string[];
-    readonly notes: readonly string[];
-    readonly summarized: readonly string[];
-    readonly instructions: readonly string[];
-}
-
-function transcript(): SessionMessage[] {
-    return ['a', 'b', 'c'].flatMap((name): SessionMessage[] => [
-        {
-            role: 'assistant',
-            text: '',
-            toolUses: [
-                {
-                    tool_use_id: name,
-                    tool: 'Read',
-                    input: { file_path: `${name}.ts` },
-                },
-            ],
-        },
-        {
-            role: 'user',
-            text: '',
-            toolUses: [],
-            toolResults: [
-                { tool_use_id: name, text: LONG_RESULT, isError: false },
-            ],
-        },
-    ]);
-}
-
-function fakeHost(on: On, tokens: number): Host {
-    const prompts: string[] = [];
-    const notes: string[] = [];
-    const summarized: string[] = [];
-    const instructions: string[] = [];
-    const clock = mock.clock(on);
-
-    mock.store(on);
-    on('session.start', () => ({ cwd: '/work' }));
-    on('tool.register', (_api, e) => ({
-        value: { tool: `mcp__recontext__${e.name}` },
-    }));
-    on('session.usage', () => ({
-        value: {
-            startedAt: 0,
-            context: { tokens, window: 100_000 },
-            rateLimits: [],
-        },
-    }));
-    on('session.messages', () => ({ value: transcript() }));
-    on('tool.call', () => ({ result: 'ok' }));
-    on('classic.PostToolBatch', () => ({}));
-    on('turn.start', (_api, e) => ({ turnId: e.turnId }));
-    on('turn.complete', () => ({ text: '' }));
-    on('session.state', (_api, e) => ({ status: e.status }));
-    on('ui.toast', () => ({ value: undefined }));
-    on('command.register', (_api, e) => ({ value: { command: e.name } }));
-    on('prompt.submit', (_api, e) => {
-        prompts.push(e.text);
-
-        return { text: e.text };
-    });
-    on('session.append', { door: 'note' }, (_api, e, next) => {
-        notes.push(JSON.stringify(e.message.content));
-
-        return next(e);
-    });
-    on('session.compact', (_api, e, next) => {
-        summarized.push(next.origin.plugin);
-        instructions.push(e.instructions ?? '');
-
-        return { messages: e.messages };
-    });
-
-    return { clock, prompts, notes, summarized, instructions };
-}
-
-const SESSION = {
-    surface: 'terminal',
-    isInteractive: true,
-    cwd: '/work',
-} as const;
-
-const TYPED = {
-    text: 'Fix the login test, and do not rename anything',
-    wait: false,
-    origin: { kind: 'composer' },
-} as const;
-
-const TRANSCRIPT_SOURCE: Plugin = {
-    name: 'transcript-source',
-    tier: 'prepend',
-    register(on) {
-        on('session.compact', async ($, e, next) => {
-            const messages = await $.session.messages();
-
-            return next({ ...e, messages });
-        });
-    },
-};
-
-const OPTIONS = {
-    plugins: [TRANSCRIPT_SOURCE],
-    options: { keepRecent: 1 },
-};
-
-const STEP = {
-    tool_calls: [
-        {
-            tool_name: 'Bash',
-            tool_input: { command: 'ls' },
-            tool_use_id: 'bash-1',
-            tool_response: 'ok',
-        },
-    ],
-};
+import { fakeHost, SESSION, STEP, SUMMARY, TYPED } from './support/host';
 
 const REFUSAL: EventOf['session.append'] = {
     door: 'tool-result',
@@ -157,17 +21,9 @@ const REFUSAL: EventOf['session.append'] = {
     },
 };
 
-function historyOf(...tools: readonly string[]): SessionMessage[] {
-    return tools.map((tool) => ({
-        role: 'assistant',
-        text: '',
-        toolUses: [{ tool_use_id: tool, tool, input: { ...CHECKPOINT } }],
-    }));
-}
-
 describe('recontext', () => {
     test('nudges once per level, after a step', async ($, on) => {
-        fakeHost(on, 90_000);
+        fakeHost(on, { tokens: 90_000 });
         await $.session.start(SESSION);
 
         const first = await $.classic.PostToolBatch(STEP);
@@ -179,8 +35,24 @@ describe('recontext', () => {
         expect(second.additionalContext).toBeUndefined();
     });
 
+    test('asks a headless run for nothing and puts the user back', async ($, on) => {
+        const host = fakeHost(on, { tokens: 90_000 });
+
+        await $.session.start({ ...SESSION, isInteractive: false });
+        await $.prompt.submit({ ...TYPED, origin: { kind: 'sdk' } });
+
+        const answer = await $.classic.PostToolBatch(STEP);
+
+        await $.session.compact({ trigger: 'auto', messages: [SUMMARY] });
+
+        expect(host.tools).toEqual([]);
+        expect(answer.additionalContext).toBeUndefined();
+        expect(host.notes.join('')).toContain('do not rename anything');
+        expect(host.notes.join('')).not.toContain('request from recontext');
+    });
+
     test('stays quiet while there is room', async ($, on) => {
-        fakeHost(on, 60_000);
+        fakeHost(on, { tokens: 60_000 });
         await $.session.start(SESSION);
 
         const answer = await $.classic.PostToolBatch(STEP);
@@ -188,92 +60,16 @@ describe('recontext', () => {
         expect(answer.additionalContext).toBeUndefined();
     });
 
-    test(
-        'trims without a summary and resumes the agent',
-        OPTIONS,
-        async ($, on) => {
-            const host = fakeHost(on, 75_000);
-
-            await $.session.start(SESSION);
-            await $.tool.call({ tool: 'mcp__recontext__trim' });
-            await $.session.state({ status: 'idle' });
-            await host.clock.settle();
-
-            expect(host.summarized).toEqual([]);
-            expect(host.prompts).toEqual([
-                'Your old tool results are cleared. Everything else is still in your context. Carry on with your next step.',
-            ]);
-        },
-    );
-
-    test(
-        'compacts, restores what was saved and resumes',
-        OPTIONS,
-        async ($, on) => {
-            const host = fakeHost(on, 90_000);
-
-            await $.session.start(SESSION);
-            await $.prompt.submit(TYPED);
-            await $.tool.call({
-                tool: 'mcp__recontext__compact',
-                ...CHECKPOINT,
-            });
-            await $.session.state({ status: 'idle' });
-            await host.clock.settle();
-
-            expect(host.summarized).toEqual(['recontext']);
-            expect(host.instructions.join('')).toContain('Keep every limit');
-            expect(host.notes.join('')).toContain('Leave the API alone');
-            expect(host.notes.join('')).toContain('do not rename anything');
-            expect(host.prompts).toHaveLength(2);
-        },
-    );
-
-    test(
-        'runs a queued compaction once when idle comes twice',
-        OPTIONS,
-        async ($, on) => {
-            const host = fakeHost(on, 90_000);
-
-            await $.session.start(SESSION);
-            await $.tool.call({
-                tool: 'mcp__recontext__compact',
-                ...CHECKPOINT,
-            });
-            await Promise.all([
-                $.session.state({ status: 'idle' }),
-                $.session.state({ status: 'idle' }),
-            ]);
-            await host.clock.settle();
-
-            expect(host.summarized).toEqual(['recontext']);
-            expect(host.prompts).toHaveLength(1);
-        },
-    );
-
-    test('drops a queued compaction when the user speaks first', async ($, on) => {
-        const host = fakeHost(on, 90_000);
-
+    test('follows a lowered compaction point', async ($, on) => {
+        fakeHost(on, {
+            tokens: 70_000,
+            variables: { CLAUDE_AUTOCOMPACT_PCT_OVERRIDE: '70' },
+        });
         await $.session.start(SESSION);
-        await $.tool.call({ tool: 'mcp__recontext__compact', ...CHECKPOINT });
-        await $.prompt.submit(TYPED);
-        await $.session.state({ status: 'idle' });
-        await host.clock.settle();
 
-        expect(host.summarized).toEqual([]);
-        expect(host.prompts).toEqual([TYPED.text]);
-    });
+        const answer = await $.classic.PostToolBatch(STEP);
 
-    test('drops a queued compaction when the turn is interrupted', async ($, on) => {
-        const host = fakeHost(on, 90_000);
-
-        await $.session.start(SESSION);
-        await $.tool.call({ tool: 'mcp__recontext__compact', ...CHECKPOINT });
-        await $.turn.complete(INTERRUPTED_TURN);
-        await $.session.state({ status: 'idle' });
-        await host.clock.settle();
-
-        expect([host.summarized, host.prompts]).toEqual([[], []]);
+        expect(answer.additionalContext?.[0]).toContain('Compact at the end');
     });
 
     test('saves what the user picks in a dialog and why they refuse', async ($, on) => {
@@ -281,48 +77,27 @@ describe('recontext', () => {
             result: { answers: { 'Which store?': 'Redis' } },
         }));
 
-        const host = fakeHost(on, 90_000);
+        const host = fakeHost(on, { tokens: 90_000 });
 
         await $.session.start(SESSION);
         await $.tool.call({ tool: 'AskUserQuestion', questions: [] });
         await $.session.append(REFUSAL);
         await host.clock.settle();
-        await $.session.compact({ trigger: 'auto', messages: transcript() });
+        await $.session.compact({ trigger: 'auto', messages: [SUMMARY] });
 
         expect(host.notes.join('')).toContain('Answer: Redis');
         expect(host.notes.join('')).toContain('use pnpm');
     });
 
-    test('leaves out the state of a checkpoint that work has passed', async ($, on) => {
-        const host = fakeHost(on, 90_000);
+    test('asks about separate work once per stretch of growth', async ($, on) => {
+        const host = fakeHost(on, { tokens: 80_000 });
 
         await $.session.start(SESSION);
-        await $.tool.call({
-            tool: 'mcp__recontext__checkpoint',
-            ...CHECKPOINT,
-        });
-        await $.session.compact({
-            trigger: 'auto',
-            messages: historyOf('mcp__recontext__checkpoint', 'Bash'),
-        });
-
-        expect(host.notes.join('')).toContain('Leave the API alone');
-        expect(host.notes.join('')).not.toContain('Cause found');
-    });
-
-    test('hints at a fresh start once the context is large', async ($, on) => {
-        const hints: string[] = [];
-
-        on('prompt.submit', { wait: false }, (_api, e, next) => {
-            hints.push(...(e.context ?? []));
-
-            return next(e);
-        });
-        fakeHost(on, 80_000);
-        await $.session.start(SESSION);
         await $.prompt.submit(TYPED);
+        host.context.tokens = 95_000;
         await $.prompt.submit(TYPED);
 
-        expect(hints).toHaveLength(1);
+        expect(host.hints).toHaveLength(1);
+        expect(host.hints[0]).toContain('separate from the work so far');
     });
 });

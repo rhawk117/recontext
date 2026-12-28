@@ -11,7 +11,9 @@ import {
 import type { MessageLog } from '../../src/core/memory/message_log.ts';
 
 const MOST_CHARACTERS = 40_000;
-const LONGEST_MESSAGE = 4000;
+const GAP = '\n[The middle of this message is left out]\n';
+const LONGEST_MESSAGE = 20_000 + GAP.length;
+const LONGEST_WHEN_FULL = 4000 + GAP.length;
 
 const TABS = { sentAt: Date.UTC(2026, 11, 24, 21, 15, 9), text: 'use tabs' };
 const DOCS = {
@@ -37,10 +39,18 @@ function shortMessages(): fc.Arbitrary<readonly string[]> {
 
 function longMessages(): fc.Arbitrary<readonly string[]> {
     const message = fc
-        .integer({ min: 2000, max: LONGEST_MESSAGE })
+        .integer({ min: 2000, max: LONGEST_WHEN_FULL })
         .map((length) => 'x'.repeat(length));
 
     return fc.array(message, { minLength: 15, maxLength: 40 });
+}
+
+function pastes(): fc.Arbitrary<readonly string[]> {
+    const message = fc
+        .integer({ min: 1, max: LONGEST_MESSAGE + LONGEST_MESSAGE })
+        .map((length) => 'x'.repeat(length));
+
+    return fc.array(message, { minLength: 1, maxLength: 12 });
 }
 
 describe('addMessage', { tags: ['core', 'property'] }, () => {
@@ -68,6 +78,22 @@ describe('addMessage', { tags: ['core', 'property'] }, () => {
             expect(kept + lastDropped).toBeGreaterThanOrEqual(MOST_CHARACTERS);
         },
     );
+
+    test.prop([pastes()])(
+        'cuts long messages before it drops any, and stays within the limit',
+        (said) => {
+            const { messages, droppedCount } = saveAll(said);
+            const lengths = messages.map(({ text }) => text.length);
+            const total = lengths.reduce((sum, length) => sum + length, 0);
+            const isDropping = droppedCount > 0;
+            const uncut = lengths.filter(
+                (length) => length > LONGEST_WHEN_FULL,
+            );
+
+            expect(total).toBeLessThanOrEqual(MOST_CHARACTERS);
+            expect(isDropping && uncut.length > 0).toBe(false);
+        },
+    );
 });
 
 describe('message log', { tags: ['core', 'unit'] }, () => {
@@ -88,13 +114,36 @@ describe('message log', { tags: ['core', 'unit'] }, () => {
         expect(over.messages.at(-1)).toEqual({ sentAt: 1, text: 'y' });
     });
 
-    test('keeps both ends of a long paste and says what is missing', () => {
-        const start = 'a'.repeat(2000);
-        const end = 'z'.repeat(2000);
+    test('keeps both ends of a very long paste and says so', () => {
+        const start = 'a'.repeat(10_000);
+        const end = 'z'.repeat(10_000);
+        const middle = 'm'.repeat(GAP.length + 1);
 
-        expect(saveAll([`${start}middle${end}`]).messages[0]?.text).toBe(
-            `${start}\n[6 characters left out]\n${end}`,
+        expect(saveAll([`${start}${middle}${end}`]).messages[0]?.text).toBe(
+            `${start}${GAP}${end}`,
         );
+    });
+
+    test('leaves pastes whole that just fit together', () => {
+        const pasted = ['x'.repeat(20_000), 'y'.repeat(20_000)];
+        const texts = saveAll(pasted).messages.map(({ text }) => text);
+
+        expect(texts).toEqual(pasted);
+    });
+
+    test('cuts the oldest paste first when room runs out', () => {
+        const first = `${'a'.repeat(9000)}${'b'.repeat(9000)}`;
+        const second = 'c'.repeat(18_000);
+        const third = 'd'.repeat(5000);
+        const texts = saveAll([first, second, third]).messages.map(
+            ({ text }) => text,
+        );
+
+        expect(texts).toEqual([
+            `${'a'.repeat(2000)}${GAP}${'b'.repeat(2000)}`,
+            second,
+            third,
+        ]);
     });
 
     test('finds the messages that the compaction did not keep', () => {

@@ -1,17 +1,13 @@
 import type { EngineInterface } from 'claude-code';
 
-import { findLevel, isHigher } from '../core/context/fill';
+import { applyOverride, findLevel, isHigher } from '../core/context/fill';
 import type { Fill, FillLevel } from '../core/context/fill';
 import {
-    composeNudge,
-    findAdvice,
+    isJustCompacted,
     isNewWorkHintDue,
-    NEW_WORK_HINT,
-} from '../core/context/nudge';
-import type { Advice } from '../core/context/nudge';
-import { planTrim } from '../core/context/trim';
-import type { TrimOptions, TrimPlan } from '../core/context/trim';
-import { isWorthTrimming } from '../core/context/trim_policy';
+    NOT_MEASURED,
+} from '../core/context/growth';
+import { composeNudge, NEW_WORK_HINT } from '../core/context/nudge';
 import type { Settings } from '../core/settings';
 
 export interface Reading {
@@ -23,14 +19,27 @@ let canResume = false;
 
 const compactionPoints = new Map<number, number>();
 const announcedLevels = new Map<number, FillLevel>();
-const hintedTokens = new Map<number, number>();
+const compactedTokens = new Map<number, number>();
+const settledTokens = new Map<number, number>();
 
 export function setCanResume(isInteractive: boolean): void {
     canResume = isInteractive;
 }
 
-export function forgetCompactionPoints(): void {
+function setBaseline(session: number, tokens: number): void {
+    compactedTokens.set(session, tokens);
+    settledTokens.set(session, tokens);
+}
+
+export function asksForSaves(): boolean {
+    return canResume;
+}
+
+export async function noteCompaction($: EngineInterface): Promise<void> {
+    const { startedAt } = await $.session.usage();
+
     compactionPoints.clear();
+    setBaseline(startedAt, NOT_MEASURED);
 }
 
 async function findCompactionPoint(
@@ -43,8 +52,12 @@ async function findCompactionPoint(
         return known;
     }
 
-    const { context } = await $.session.usage({ breakdown: 'summary' });
-    const point = context.breakdown?.autoCompactThreshold ?? window;
+    const [{ context }, override] = await Promise.all([
+        $.session.usage({ breakdown: 'summary' }),
+        $.env.get('CLAUDE_AUTOCOMPACT_PCT_OVERRIDE'),
+    ]);
+    const { autoCompactThreshold = window } = context.breakdown ?? {};
+    const point = applyOverride(autoCompactThreshold, override ?? null);
 
     compactionPoints.set(window, point);
 
@@ -54,56 +67,37 @@ async function findCompactionPoint(
 export async function readContext($: EngineInterface): Promise<Reading> {
     const { startedAt, context } = await $.session.usage();
     const limit = await findCompactionPoint($, context.window);
+    const tokens = context.tokens ?? NOT_MEASURED;
 
-    return { session: startedAt, fill: { tokens: context.tokens ?? 0, limit } };
+    if (compactedTokens.get(startedAt) === NOT_MEASURED) {
+        setBaseline(startedAt, tokens);
+    }
+
+    return { session: startedAt, fill: { tokens, limit } };
 }
 
-export async function planTrimNow(
-    $: EngineInterface,
-    options: TrimOptions,
-): Promise<TrimPlan> {
-    return planTrim(await $.session.messages(), options);
+export function hasJustCompacted({ session, fill }: Reading): boolean {
+    return isJustCompacted(fill.tokens, compactedTokens.get(session) ?? null);
 }
 
-function announce(session: number, level: FillLevel): boolean {
+export function findNudge(
+    { session, fill }: Reading,
+    settings: Settings,
+): string | null {
+    if (!canResume) {
+        return null;
+    }
+
+    const level = findLevel(fill, settings);
     const previous = announcedLevels.get(session) ?? 'calm';
 
     announcedLevels.set(session, level);
 
-    return isHigher(level, previous);
-}
-
-async function settleAdvice(
-    $: EngineInterface,
-    fill: Fill,
-    settings: Settings,
-): Promise<Advice> {
-    const advice = findAdvice(findLevel(fill, settings), canResume);
-
-    if (advice !== 'trim') {
-        return advice;
-    }
-
-    const { keepRecent } = settings;
-    const plan = await planTrimNow($, { keepRecent, keep: [] });
-
-    if (isWorthTrimming(plan, fill)) {
-        return 'trim';
-    }
-
-    return 'save';
-}
-
-export async function findNudge(
-    $: EngineInterface,
-    { session, fill }: Reading,
-    settings: Settings,
-): Promise<string | null> {
-    if (!announce(session, findLevel(fill, settings))) {
+    if (level === 'calm' || !isHigher(level, previous)) {
         return null;
     }
 
-    return composeNudge(await settleAdvice($, fill, settings));
+    return composeNudge(level);
 }
 
 export async function findNewWorkHint(
@@ -113,14 +107,13 @@ export async function findNewWorkHint(
         return null;
     }
 
-    const { startedAt, context } = await $.session.usage();
-    const tokens = context.tokens ?? 0;
+    const { session, fill } = await readContext($);
 
-    if (!isNewWorkHintDue(tokens, hintedTokens.get(startedAt) ?? 0)) {
+    if (!isNewWorkHintDue(fill, settledTokens.get(session) ?? 0)) {
         return null;
     }
 
-    hintedTokens.set(startedAt, tokens);
+    settledTokens.set(session, fill.tokens);
 
     return NEW_WORK_HINT;
 }

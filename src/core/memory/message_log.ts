@@ -13,23 +13,39 @@ export interface MessageLog {
 export const EMPTY_LOG: MessageLog = { messages: [], droppedCount: 0 };
 
 const MOST_CHARACTERS = 40_000;
-const KEPT_AT_EACH_END = 2000;
-const LONGEST_MESSAGE = KEPT_AT_EACH_END + KEPT_AT_EACH_END;
+const KEPT_AT_EACH_END = 10_000;
+const KEPT_WHEN_FULL = 2000;
+const GAP = '\n[The middle of this message is left out]\n';
 
-function shorten(text: string): string {
-    if (text.length <= LONGEST_MESSAGE) {
+function cutMiddle(text: string, kept: number): string {
+    if (text.length <= kept + GAP.length + kept) {
         return text;
     }
 
-    const start = text.slice(0, KEPT_AT_EACH_END);
-    const end = text.slice(-KEPT_AT_EACH_END);
-    const leftOut = text.length - LONGEST_MESSAGE;
-
-    return `${start}\n[${leftOut} characters left out]\n${end}`;
+    return `${text.slice(0, kept)}${GAP}${text.slice(-kept)}`;
 }
 
 function countCharacters(messages: readonly LoggedMessage[]): number {
     return messages.reduce((total, { text }) => total + text.length, 0);
+}
+
+function cutOldest(
+    messages: readonly LoggedMessage[],
+    excess: number,
+): readonly LoggedMessage[] {
+    let left = excess;
+
+    return messages.map(({ sentAt, text }) => {
+        if (left <= 0) {
+            return { sentAt, text };
+        }
+
+        const cut = cutMiddle(text, KEPT_WHEN_FULL);
+
+        left -= text.length - cut.length;
+
+        return { sentAt, text: cut };
+    });
 }
 
 function countOldest(
@@ -51,7 +67,9 @@ export function addMessage(
     log: MessageLog,
     { sentAt, text }: LoggedMessage,
 ): MessageLog {
-    const messages = [...log.messages, { sentAt, text: shorten(text) }];
+    const added = { sentAt, text: cutMiddle(text, KEPT_AT_EACH_END) };
+    const all = [...log.messages, added];
+    const messages = cutOldest(all, countCharacters(all) - MOST_CHARACTERS);
     const excess = countCharacters(messages) - MOST_CHARACTERS;
     const dropped = countOldest(messages, excess);
 

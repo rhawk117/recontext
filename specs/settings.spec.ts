@@ -23,13 +23,12 @@ describe('readSettings', { tags: ['core', 'property'] }, () => {
         (chosen) => {
             const swapped = {
                 ...chosen,
-                trimPercent: chosen.compactPercent,
-                compactPercent: chosen.trimPercent,
+                savePercent: chosen.compactPercent,
+                compactPercent: chosen.savePercent,
             };
-            const tied = { ...chosen, compactPercent: chosen.trimPercent };
+            const tied = { ...chosen, compactPercent: chosen.savePercent };
             const expected = {
                 ...DEFAULT_SETTINGS,
-                keepRecent: chosen.keepRecent,
                 unusedDays: chosen.unusedDays,
             };
 
@@ -44,9 +43,8 @@ describe('readSettings', { tags: ['core', 'property'] }, () => {
         'replaces a value that is not a count with its default',
         (value) => {
             const options = {
-                trimPercent: value,
+                savePercent: value,
                 compactPercent: value,
-                keepRecent: value,
             };
 
             expect(readSettings(options)).toEqual(DEFAULT_SETTINGS);
@@ -57,9 +55,8 @@ describe('readSettings', { tags: ['core', 'property'] }, () => {
 describe('readSettings', { tags: ['core', 'unit'] }, () => {
     test('accepts one as the smallest count, and no days at all', () => {
         const smallest = {
-            trimPercent: 1,
+            savePercent: 1,
             compactPercent: 99,
-            keepRecent: 1,
             unusedDays: 0,
         };
 
@@ -72,6 +69,14 @@ describe('readSettings', { tags: ['core', 'unit'] }, () => {
         );
 
         expect(refused).toEqual([30, 30, 30, 30]);
+    });
+
+    test('takes the default for a threshold below one percent', () => {
+        const refused = [0, -1].map((savePercent) =>
+            readSettings({ savePercent }),
+        );
+
+        expect(refused).toEqual([DEFAULT_SETTINGS, DEFAULT_SETTINGS]);
     });
 
     test('refuses a threshold at the compaction point itself', () => {

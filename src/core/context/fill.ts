@@ -5,11 +5,25 @@ export interface Fill {
     readonly limit: number;
 }
 
-const LEVELS = ['calm', 'trim', 'compact'] as const;
+const LEVELS = ['calm', 'save', 'compact'] as const;
 
 export type FillLevel = (typeof LEVELS)[number];
 
 const FULL_PERCENT = 100;
+const ROOM_PAST_DEFAULT_LIMIT = 13_000;
+
+export function applyOverride(limit: number, override: string | null): number {
+    const percent = Number(override);
+
+    if (Number.isNaN(percent) || percent <= 0) {
+        return limit;
+    }
+
+    const requested =
+        ((limit + ROOM_PAST_DEFAULT_LIMIT) * percent) / FULL_PERCENT;
+
+    return Math.min(limit, Math.floor(requested));
+}
 
 export function findLevel(fill: Fill, settings: Settings): FillLevel {
     const percent = (fill.tokens / fill.limit) * FULL_PERCENT;
@@ -18,8 +32,8 @@ export function findLevel(fill: Fill, settings: Settings): FillLevel {
         return 'compact';
     }
 
-    if (percent >= settings.trimPercent) {
-        return 'trim';
+    if (percent >= settings.savePercent) {
+        return 'save';
     }
 
     return 'calm';

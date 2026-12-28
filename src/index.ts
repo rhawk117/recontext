@@ -10,9 +10,9 @@ import { registerTools } from './mod/tools';
 export function register(on: On, options: PluginOptions): void {
     const settings = readSettings(options);
 
-    registerTools(on, settings);
+    registerTools(on);
     registerHooks(on, settings);
-    registerCompaction(on, settings);
+    registerCompaction(on);
     registerToolLoading(on, settings);
     registerCounts(on, settings);
 }

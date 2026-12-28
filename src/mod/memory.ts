@@ -10,7 +10,9 @@ import {
     findLostMessages,
 } from '../core/memory/message_log';
 import type { MessageLog } from '../core/memory/message_log';
-import { renderRecap } from '../core/memory/recap';
+import { renderRecap, REQUESTS_DONE } from '../core/memory/recap';
+import { joinSections } from '../core/sections';
+import { asksForSaves } from './context';
 
 export interface Compaction {
     readonly before: readonly Message[];
@@ -86,7 +88,12 @@ export async function restoreMain(
         read($, userMessages),
         settleCheckpoint($, before),
     ]);
-    const text = renderRecap({ checkpoint, lost: findLostMessages(log, kept) });
+    const recap = renderRecap({
+        checkpoint,
+        lost: findLostMessages(log, kept),
+    });
+    const settled = asksForSaves() ? REQUESTS_DONE : null;
+    const text = joinSections([recap, settled]);
 
     await $.session.append({
         message: { type: 'user', content: [{ type: 'text', text }] },

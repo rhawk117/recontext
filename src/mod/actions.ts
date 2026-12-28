@@ -1,18 +1,24 @@
 import type { EngineInterface } from 'claude-code';
 
 import {
-    describeDone,
+    carryOn,
+    COMPACTED,
     describeSkipped,
     NO_ACTION,
+    NOT_COMPACTED,
     startAction,
 } from '../core/actions';
-import type { Action, ActionState, Assignment } from '../core/actions';
+import type { Action, ActionState } from '../core/actions';
 import { describeError } from './errors';
 
 let current: ActionState = NO_ACTION;
 
-export function queueAction(assignment: Assignment): void {
-    current = { status: 'queued', ...assignment };
+export function queueAction(action: Action): void {
+    current = { status: 'queued', ...action };
+}
+
+export function noteWork(): void {
+    current = carryOn(current);
 }
 
 export function clearAction(): ActionState {
@@ -23,15 +29,18 @@ export function clearAction(): ActionState {
     return previous;
 }
 
-export function readRunningAction(): Assignment | null {
-    if (current.status !== 'running') {
-        return null;
-    }
-
-    return current;
+export function isRunning(): boolean {
+    return current.status === 'running';
 }
 
-async function perform($: EngineInterface, action: Action): Promise<string> {
+async function perform(
+    $: EngineInterface,
+    task: Action['task'],
+): Promise<string> {
+    if (task === 'resume') {
+        return NOT_COMPACTED;
+    }
+
     const { skip } = await $.session.compact();
 
     if (skip != null) {
@@ -40,22 +49,26 @@ async function perform($: EngineInterface, action: Action): Promise<string> {
 
     $.ui.toast('recontext freed up context');
 
-    return describeDone(action);
+    return COMPACTED;
 }
 
-function startIn(session: number): Assignment | null {
+function startIn(session: number): Action['task'] | null {
     if (current.status !== 'queued') {
         return null;
     }
 
     current = startAction(current, session);
 
-    return readRunningAction();
+    if (current.status !== 'running') {
+        return null;
+    }
+
+    return current.task;
 }
 
 export async function startQueuedAction(
     $: EngineInterface,
-): Promise<Assignment | null> {
+): Promise<Action['task'] | null> {
     if (current.status !== 'queued') {
         return null;
     }
@@ -67,9 +80,9 @@ export async function startQueuedAction(
 
 export async function runAction(
     $: EngineInterface,
-    action: Action,
+    task: Action['task'],
 ): Promise<void> {
-    const outcome = await perform($, action).catch((error: unknown) =>
+    const outcome = await perform($, task).catch((error: unknown) =>
         describeSkipped(describeError(error)),
     );
     const { status } = clearAction();

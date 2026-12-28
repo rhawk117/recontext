@@ -2,16 +2,14 @@ import { readWholeNumber } from './input';
 import type { Fields } from './input';
 
 export interface Settings {
-    readonly trimPercent: number;
+    readonly savePercent: number;
     readonly compactPercent: number;
-    readonly keepRecent: number;
     readonly unusedDays: number;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-    trimPercent: 70,
+    savePercent: 70,
     compactPercent: 85,
-    keepRecent: 10,
     unusedDays: 30,
 };
 
@@ -29,7 +27,7 @@ function readPositive(value: unknown, fallback: number): number {
 
 function hasRisingLevels(settings: Settings): boolean {
     return (
-        settings.trimPercent < settings.compactPercent &&
+        settings.savePercent < settings.compactPercent &&
         settings.compactPercent < FULL_PERCENT
     );
 }
@@ -45,11 +43,10 @@ function readDays(value: unknown): number {
 }
 
 export function readSettings(options: Fields): Settings {
-    const { trimPercent, compactPercent, keepRecent } = DEFAULT_SETTINGS;
+    const { savePercent, compactPercent } = DEFAULT_SETTINGS;
     const requested = {
-        trimPercent: readPositive(options['trimPercent'], trimPercent),
+        savePercent: readPositive(options['savePercent'], savePercent),
         compactPercent: readPositive(options['compactPercent'], compactPercent),
-        keepRecent: readPositive(options['keepRecent'], keepRecent),
         unusedDays: readDays(options['unusedDays']),
     };
 
@@ -57,5 +54,5 @@ export function readSettings(options: Fields): Settings {
         return requested;
     }
 
-    return { ...requested, trimPercent, compactPercent };
+    return { ...requested, savePercent, compactPercent };
 }

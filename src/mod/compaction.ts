@@ -1,53 +1,20 @@
-import type {
-    EngineInterface,
-    On,
-    SessionCompactResult,
-    SessionMessage,
-} from 'claude-code';
+import type { On } from 'claude-code';
 
-import { applyTrim, planTrim } from '../core/context/trim';
 import { extendInstructions } from '../core/memory/summary';
-import type { Settings } from '../core/settings';
-import { describeCompaction } from '../core/usage/counts';
-import { clearAction, readRunningAction } from './actions';
-import { forgetCompactionPoints } from './context';
-import { changeCounts, countTrim } from './counts';
+import { nameCompaction } from '../core/usage/counts';
+import { clearAction, isRunning } from './actions';
+import { noteCompaction } from './context';
+import { recordCompaction } from './counts';
 import { restoreAgent, restoreMain } from './memory';
 
 const PLUGIN = 'recontext';
 
-function answerOwnAction(
-    $: EngineInterface,
-    messages: readonly SessionMessage[],
-    settings: Settings,
-): SessionCompactResult | null {
-    const running = readRunningAction();
-
-    if (running === null) {
-        return { skip: 'the user spoke first' };
-    }
-
-    const { session, action } = running;
-
-    if (action.kind === 'compact') {
-        return null;
-    }
-
-    const { keepRecent } = settings;
-    const plan = planTrim(messages, { keepRecent, keep: action.keep });
-
-    countTrim($, session, plan);
-
-    return { messages: applyTrim(messages, plan) };
-}
-
-export function registerCompaction(on: On, settings: Settings): void {
+export function registerCompaction(on: On): void {
     on('session.compact', async ($, e, next) => {
         const isOwn = next.origin.plugin === PLUGIN;
-        const answer = isOwn ? answerOwnAction($, e.messages, settings) : null;
 
-        if (answer !== null) {
-            return answer;
+        if (isOwn && !isRunning()) {
+            return { skip: 'the user spoke first' };
         }
 
         const instructions = extendInstructions(e.instructions ?? null);
@@ -65,9 +32,13 @@ export function registerCompaction(on: On, settings: Settings): void {
             return compacted;
         }
 
-        changeCounts($, describeCompaction(e.trigger, isOwn));
-        forgetCompactionPoints();
-        await restoreMain($, { before: e.messages, kept });
+        const before = isOwn ? [] : e.messages;
+
+        recordCompaction($, nameCompaction(e.trigger, isOwn));
+        await Promise.all([
+            noteCompaction($),
+            restoreMain($, { before, kept }),
+        ]);
 
         if (!isOwn) {
             clearAction();

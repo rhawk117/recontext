@@ -1,7 +1,6 @@
 const PREFIX = 'mcp__recontext__';
 
 export const CHECKPOINT_TOOL = 'mcp__recontext__checkpoint';
-export const TRIM_TOOL = 'mcp__recontext__trim';
 export const COMPACT_TOOL = 'mcp__recontext__compact';
 
 export function isSavingTool(tool: string): boolean {

@@ -6,10 +6,10 @@ import {
     COMPACT_TOOL,
     isOwnTool,
     isSavingTool,
-    TRIM_TOOL,
 } from '../src/core/tool_names.ts';
 
-const TOOLS = [CHECKPOINT_TOOL, TRIM_TOOL, COMPACT_TOOL, 'Bash'];
+const OTHER_OWN_TOOL = 'mcp__recontext__other';
+const TOOLS = [CHECKPOINT_TOOL, OTHER_OWN_TOOL, COMPACT_TOOL, 'Bash'];
 
 describe('tool names', { tags: ['core', 'unit'] }, () => {
     test('knows its own tools from any other', () => {
