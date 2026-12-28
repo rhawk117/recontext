@@ -1,6 +1,6 @@
 ---
 name: finder
-description: Finds the code that answers a question and returns only paths with line ranges, so the files it reads stay out of your context. Use it for any search that would take you more than three lookups.
+description: Finds the code that answers a question and returns only paths with line ranges. It has read those lines, so act on them without searching again. The files stay out of your context, at under half of what Explore costs. Use it for any search that would take you more than three lookups.
 model: haiku
 tools: Read, Grep, Glob
 omitClaudeMd: true

@@ -4,22 +4,21 @@ A Claude Code mod that nudges Claude as its context window fills and gives it to
 
 Claude gets one nudge per level, right behind a tool result. Each one opens with an order and its reason, then lists the steps in the order to do them.
 
-| Level   | Default | What Claude is told                                                                                                                                                |
-| ------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Trim    | 70%     | Finish what is half done, save a checkpoint, clear old tool results, end the turn. If clearing would free under 40% of the context: save a checkpoint and carry on |
-| Compact | 85%     | Finish what is half done, compact with a checkpoint, end the turn                                                                                                  |
+| Level   | Default | What Claude is told                                               |
+| ------- | ------- | ----------------------------------------------------------------- |
+| Save    | 70%     | Finish what is half done, save a checkpoint, carry on             |
+| Compact | 85%     | Finish what is half done, compact with a checkpoint, end the turn |
 
-Percentages count towards the point where Claude Code compacts by itself, not the whole window. On a 1M model that point is about 367k tokens by default, so the levels fall near 257k and 312k.
+Percentages count towards the point where Claude Code compacts by itself, not the whole window. On a 1M model that point is about 367k tokens by default, so the levels fall near 257k and 312k. recontext follows `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` when you set it.
 
-[docs/evidence.md](docs/evidence.md) gives the research behind each choice, what argues against it, and what nobody has measured.
+[docs/evidence.md](docs/evidence.md) gives the research behind each choice, what argues against it, and what nobody has measured. [docs/eval-report.md](docs/eval-report.md) shows how it compares with stock Claude Code, and [evals/README.md](evals/README.md) explains how to run that comparison.
 
 ## Claude's tools
 
 - **`checkpoint`** saves the goal, your constraints, the state, the facts a summary would lose and the next step. The latest one goes back into the conversation word for word after any compaction, including automatic ones and `/compact`.
-- **`trim`** clears old tool results without a model call. The last 10 messages with results, every error, all messages and anything Claude names stay.
 - **`compact`** saves a checkpoint and compacts. Claude can call it at any size, and does best between separate pieces of work.
 
-`trim` and `compact` run once Claude has ended its turn and no background agent is working. Then Claude is resumed. `trim` refuses below the first level. If you send a message first or press Esc, or something else compacts the conversation, the queued action is dropped.
+`compact` runs once Claude has ended its turn and no background agent is working. Then Claude is resumed. If you send a message first or press Esc, or something else compacts the conversation, the queued compaction is dropped. Right after any compaction Claude can't start another one, until 20k new tokens have come in. If it ends its turn over that, recontext resumes it.
 
 ## Claude's search agent
 
@@ -44,7 +43,7 @@ Only you can start it. In our tests Claude did no better with it than without, s
 
 ## New work
 
-When you send a new request and the context holds at least 72k tokens, Claude has to decide first whether it is separate work. If so, it compacts before it starts. The question comes back at most once per 20k new tokens.
+When you send a new request and the context holds at least 72k tokens, Claude has to decide first whether it is separate work. If so, it compacts before it starts. The question comes back only after the context has grown by a quarter of the compaction point.
 
 ## What you said survives compaction
 
@@ -56,13 +55,13 @@ After every compaction, including automatic ones and `/compact`, Claude gets the
 
 Messages the compaction already kept are not repeated. A subagent gets its own instructions back in the same way.
 
-A message over 4,000 characters keeps its first and last 2,000. Past 40,000 characters in total, the oldest messages go first. Both cuts are marked. Messages from other agents, plugins and schedules are not saved.
+A message keeps its full text up to 20,000 characters, and beyond that its first and last 10,000. Past 40,000 characters in total, the oldest long messages are cut to their first and last 2,000, and then the oldest are dropped. Every cut is marked. Messages from other agents, plugins and schedules are not saved.
 
 Claude's latest checkpoint comes back too. If Claude worked on after saving it, only its constraints and facts do, because the rest is out of date.
 
 ## Is it working?
 
-`/recontext` shows how often it trimmed and compacted across all your sessions, and how many cleared results Claude had to fetch again. If that share is high, raise `keepRecent`. It also lists the tools held back. Only counts, tool names and dates are stored.
+`/recontext` shows how many compactions Claude chose, how many were automatic and how many were yours. If most are automatic, lower `compactPercent`. It also lists the tools held back. Only counts, tool names and dates are stored.
 
 ## What it costs
 
@@ -70,11 +69,11 @@ recontext hears about each step once, however many tools ran in it, and makes on
 
 ## Team and Enterprise logins
 
-On a Team or Enterprise login, or a machine with managed settings, Claude Code does not run hooks on compactions or tool batches for mods you install yourself. There recontext gives no nudges and holds no tools back, and `trim` would write a full summary. It works once your organization installs it.
+On a Team or Enterprise login, or a machine with managed settings, Claude Code does not run hooks on compactions or tool batches for mods you install yourself. There recontext gives no nudges, holds no tools back and puts nothing back after a compaction. It works once your organization installs it.
 
 ## Headless runs
 
-In `claude -p` runs Claude gets only `checkpoint`, because ending the turn there would end the run.
+In `claude -p` runs a mod can't compact, so Claude gets neither tool and no nudge. What you said still comes back after every compaction. In our tests checkpoints there cost up to 12% more and helped nothing.
 
 ## Install
 
@@ -88,12 +87,11 @@ claude --plugin-dir .
 
 | Option           | Default | What it does                                                           |
 | ---------------- | ------- | ---------------------------------------------------------------------- |
-| `trimPercent`    | `70`    | Percent at which Claude is told to clear old tool results              |
+| `savePercent`    | `70`    | Percent at which Claude is told to save a checkpoint                   |
 | `compactPercent` | `85`    | Percent at which Claude is told to compact                             |
-| `keepRecent`     | `10`    | Newest messages with tool results that a trim leaves alone             |
 | `unusedDays`     | `30`    | Days without use before a built-in tool is held back. `0` turns it off |
 
-`trimPercent` must be below `compactPercent`. If it isn't, both defaults apply.
+`savePercent` must be below `compactPercent`. If it isn't, both defaults apply.
 
 ## Development
 
