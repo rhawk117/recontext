@@ -1,5 +1,4 @@
-import { atom, read, update } from 'claude-code';
-import type { Atom, EngineInterface } from 'claude-code';
+import type { EngineInterface } from 'claude-code';
 
 import {
     describeDone,
@@ -7,62 +6,29 @@ import {
     NO_ACTION,
     startAction,
 } from '../core/actions';
-import type { Action, ActionState } from '../core/actions';
+import type { Action, ActionState, Assignment } from '../core/actions';
 import { describeError } from './errors';
 
-const actionState: Atom<ActionState> = atom(
-    { plugin: 'recontext', key: 'actionState' },
-    NO_ACTION,
-);
+let current: ActionState = NO_ACTION;
 
-async function replaceState(
-    $: EngineInterface,
-    change: (state: ActionState) => ActionState,
-): Promise<ActionState> {
-    let previous = NO_ACTION;
+export function queueAction(assignment: Assignment): void {
+    current = { status: 'queued', ...assignment };
+}
 
-    await update($, actionState, (state) => {
-        previous = state;
+export function clearAction(): ActionState {
+    const previous = current;
 
-        return change(state);
-    });
+    current = NO_ACTION;
 
     return previous;
 }
 
-export async function queueAction(
-    $: EngineInterface,
-    action: Action,
-): Promise<void> {
-    await replaceState($, () => ({ status: 'queued', action }));
-}
-
-export async function clearAction($: EngineInterface): Promise<ActionState> {
-    return replaceState($, () => NO_ACTION);
-}
-
-export async function startQueuedAction(
-    $: EngineInterface,
-): Promise<Action | null> {
-    const previous = await replaceState($, (state) => startAction(state));
-
-    if (previous.status !== 'queued') {
+export function readRunningAction(): Assignment | null {
+    if (current.status !== 'running') {
         return null;
     }
 
-    return previous.action;
-}
-
-export async function readRunningAction(
-    $: EngineInterface,
-): Promise<Action | null> {
-    const state = await read($, actionState);
-
-    if (state.status !== 'running') {
-        return null;
-    }
-
-    return state.action;
+    return current;
 }
 
 async function perform($: EngineInterface, action: Action): Promise<string> {
@@ -77,6 +43,28 @@ async function perform($: EngineInterface, action: Action): Promise<string> {
     return describeDone(action);
 }
 
+function startIn(session: number): Assignment | null {
+    if (current.status !== 'queued') {
+        return null;
+    }
+
+    current = startAction(current, session);
+
+    return readRunningAction();
+}
+
+export async function startQueuedAction(
+    $: EngineInterface,
+): Promise<Assignment | null> {
+    if (current.status !== 'queued') {
+        return null;
+    }
+
+    const { startedAt } = await $.session.usage();
+
+    return startIn(startedAt);
+}
+
 export async function runAction(
     $: EngineInterface,
     action: Action,
@@ -84,8 +72,7 @@ export async function runAction(
     const outcome = await perform($, action).catch((error: unknown) =>
         describeSkipped(describeError(error)),
     );
-
-    const { status } = await clearAction($);
+    const { status } = clearAction();
 
     if (status === 'running') {
         await $.prompt.submit({ text: outcome });

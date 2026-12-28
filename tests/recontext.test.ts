@@ -1,6 +1,6 @@
 import { describe, expect, mock, test } from 'claude-code/testing';
 import type { MockClock, Plugin } from 'claude-code/testing';
-import type { On, SessionMessage } from 'claude-code';
+import type { EventOf, On, SessionMessage } from 'claude-code';
 
 const LONG_RESULT = 'x'.repeat(80_000);
 
@@ -73,6 +73,7 @@ function fakeHost(on: On, tokens: number): Host {
     }));
     on('session.messages', () => ({ value: transcript() }));
     on('tool.call', () => ({ result: 'ok' }));
+    on('classic.PostToolBatch', () => ({}));
     on('turn.start', (_api, e) => ({ turnId: e.turnId }));
     on('turn.complete', () => ({ text: '' }));
     on('session.state', (_api, e) => ({ status: e.status }));
@@ -127,25 +128,64 @@ const OPTIONS = {
     options: { keepRecent: 1 },
 };
 
+const STEP = {
+    tool_calls: [
+        {
+            tool_name: 'Bash',
+            tool_input: { command: 'ls' },
+            tool_use_id: 'bash-1',
+            tool_response: 'ok',
+        },
+    ],
+};
+
+const REFUSAL: EventOf['session.append'] = {
+    door: 'tool-result',
+    uuid: 'row-1',
+    origin: { kind: 'tool', tool: 'Write' },
+    message: {
+        type: 'user',
+        role: 'user',
+        content: [
+            {
+                type: 'tool_result',
+                tool_use_id: 'write-1',
+                is_error: true,
+                content: 'To tell you how to proceed, the user said:\nuse pnpm',
+            },
+        ],
+    },
+};
+
+function historyOf(...tools: readonly string[]): SessionMessage[] {
+    return tools.map((tool) => ({
+        role: 'assistant',
+        text: '',
+        toolUses: [{ tool_use_id: tool, tool, input: { ...CHECKPOINT } }],
+    }));
+}
+
 describe('recontext', () => {
-    test('nudges once per level, behind the tool result', async ($, on) => {
+    test('nudges once per level, after a step', async ($, on) => {
         fakeHost(on, 90_000);
         await $.session.start(SESSION);
 
-        const first = await $.tool.call({ tool: 'Bash', command: 'ls' });
-        const second = await $.tool.call({ tool: 'Bash', command: 'ls' });
+        const first = await $.classic.PostToolBatch(STEP);
+        const second = await $.classic.PostToolBatch(STEP);
 
-        expect(first.context?.[0]).toContain('mcp__recontext__compact');
-        expect(second.context).toBeUndefined();
+        expect(first.additionalContext?.[0]).toContain(
+            'mcp__recontext__compact',
+        );
+        expect(second.additionalContext).toBeUndefined();
     });
 
     test('stays quiet while there is room', async ($, on) => {
         fakeHost(on, 60_000);
         await $.session.start(SESSION);
 
-        const answer = await $.tool.call({ tool: 'Bash', command: 'ls' });
+        const answer = await $.classic.PostToolBatch(STEP);
 
-        expect(answer).toEqual({ result: 'ok' });
+        expect(answer.additionalContext).toBeUndefined();
     });
 
     test(
@@ -189,6 +229,28 @@ describe('recontext', () => {
         },
     );
 
+    test(
+        'runs a queued compaction once when idle comes twice',
+        OPTIONS,
+        async ($, on) => {
+            const host = fakeHost(on, 90_000);
+
+            await $.session.start(SESSION);
+            await $.tool.call({
+                tool: 'mcp__recontext__compact',
+                ...CHECKPOINT,
+            });
+            await Promise.all([
+                $.session.state({ status: 'idle' }),
+                $.session.state({ status: 'idle' }),
+            ]);
+            await host.clock.settle();
+
+            expect(host.summarized).toEqual(['recontext']);
+            expect(host.prompts).toHaveLength(1);
+        },
+    );
+
     test('drops a queued compaction when the user speaks first', async ($, on) => {
         const host = fakeHost(on, 90_000);
 
@@ -218,15 +280,13 @@ describe('recontext', () => {
         on('tool.call', { tool: 'AskUserQuestion' }, () => ({
             result: { answers: { 'Which store?': 'Redis' } },
         }));
-        on('tool.call', { tool: 'Write' }, () => ({
-            deny: 'To tell you how to proceed, the user said:\nuse pnpm',
-        }));
 
         const host = fakeHost(on, 90_000);
 
         await $.session.start(SESSION);
         await $.tool.call({ tool: 'AskUserQuestion', questions: [] });
-        await $.tool.call({ tool: 'Write', file_path: 'a', content: '' });
+        await $.session.append(REFUSAL);
+        await host.clock.settle();
         await $.session.compact({ trigger: 'auto', messages: transcript() });
 
         expect(host.notes.join('')).toContain('Answer: Redis');
@@ -241,8 +301,10 @@ describe('recontext', () => {
             tool: 'mcp__recontext__checkpoint',
             ...CHECKPOINT,
         });
-        await $.tool.call({ tool: 'Bash', command: 'ls' });
-        await $.session.compact({ trigger: 'auto', messages: transcript() });
+        await $.session.compact({
+            trigger: 'auto',
+            messages: historyOf('mcp__recontext__checkpoint', 'Bash'),
+        });
 
         expect(host.notes.join('')).toContain('Leave the API alone');
         expect(host.notes.join('')).not.toContain('Cause found');

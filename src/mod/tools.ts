@@ -2,13 +2,17 @@ import type { EngineInterface, On } from 'claude-code';
 
 import { QUEUED } from '../core/actions';
 import { findLevel } from '../core/context/fill';
-import { findTrimProblem } from '../core/context/trim_policy';
+import {
+    describeSmallTrim,
+    isWorthTrimming,
+    PLENTY_OF_ROOM,
+} from '../core/context/trim_policy';
 import { readTexts } from '../core/input';
 import type { Fields } from '../core/input';
 import { readCheckpoint } from '../core/memory/checkpoint';
 import type { Settings } from '../core/settings';
 import { queueAction } from './actions';
-import { measureFill, planTrimNow, setCanResume } from './context';
+import { planTrimNow, readContext, setCanResume } from './context';
 import { registerCommand } from './counts';
 import { saveCheckpoint } from './memory';
 import { CHECKPOINT_SPEC, COMPACT_SPEC, TRIM_SPEC } from './tool_specs';
@@ -49,8 +53,12 @@ async function answerCompact(
         return INCOMPLETE_CHECKPOINT;
     }
 
-    await saveCheckpoint($, checkpoint);
-    await queueAction($, { kind: 'compact' });
+    const [{ startedAt: session }] = await Promise.all([
+        $.session.usage(),
+        saveCheckpoint($, checkpoint),
+    ]);
+
+    queueAction({ session, action: { kind: 'compact' } });
 
     return QUEUED;
 }
@@ -60,33 +68,55 @@ async function answerTrim(
     input: Fields,
     settings: Settings,
 ): Promise<string> {
-    const keep = readTexts(input['keep']);
-    const fill = await measureFill($);
-    const problem = findTrimProblem({
-        plan: await planTrimNow($, { keepRecent: settings.keepRecent, keep }),
-        fill,
-        level: findLevel(fill, settings),
-    });
+    const { session, fill } = await readContext($);
+    const level = findLevel(fill, settings);
 
-    if (problem !== null) {
-        return problem;
+    if (level === 'calm') {
+        return PLENTY_OF_ROOM;
     }
 
-    await queueAction($, { kind: 'trim', keep });
+    const { keepRecent } = settings;
+    const keep = readTexts(input['keep']);
+    const plan = await planTrimNow($, { keepRecent, keep });
+
+    if (!isWorthTrimming(plan, fill)) {
+        return describeSmallTrim(level);
+    }
+
+    queueAction({ session, action: { kind: 'trim', keep } });
 
     return QUEUED;
 }
 
+async function registerSpecs(
+    $: EngineInterface,
+    isInteractive: boolean,
+): Promise<void> {
+    const checkpoint = $.tool.register({
+        ...CHECKPOINT_SPEC,
+        name: 'checkpoint',
+    });
+
+    if (!isInteractive) {
+        await checkpoint;
+
+        return;
+    }
+
+    await Promise.all([
+        checkpoint,
+        $.tool.register({ ...TRIM_SPEC, name: 'trim' }),
+        $.tool.register({ ...COMPACT_SPEC, name: 'compact' }),
+    ]);
+}
+
 export function registerTools(on: On, settings: Settings): void {
     on('session.start', async ($, e, next) => {
-        await setCanResume($, e.isInteractive);
-        await registerCommand($);
-        await $.tool.register({ ...CHECKPOINT_SPEC, name: 'checkpoint' });
-
-        if (e.isInteractive) {
-            await $.tool.register({ ...TRIM_SPEC, name: 'trim' });
-            await $.tool.register({ ...COMPACT_SPEC, name: 'compact' });
-        }
+        setCanResume(e.isInteractive);
+        await Promise.all([
+            registerSpecs($, e.isInteractive),
+            registerCommand($),
+        ]);
 
         return next(e);
     });

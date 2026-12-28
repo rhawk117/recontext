@@ -1,181 +1,170 @@
-import type {
-    EngineInterface,
-    On,
-    SessionCompactResult,
-    SessionMessage,
-} from 'claude-code';
+import type { EngineInterface, On, PromptSubmitInput } from 'claude-code';
 
-import { applyTrim, planTrim } from '../core/context/trim';
-import { extendInstructions } from '../core/memory/summary';
+import { readContent, readFields, readText } from '../core/input';
 import type { Settings } from '../core/settings';
-import { describeCompaction } from '../core/usage/counts';
+import { isOwnTool } from '../core/tool_names';
+import type { AnsweredCall } from '../core/usage/call_key';
+import { clearAction, runAction, startQueuedAction } from './actions';
+import { findNewWorkHint, findNudge, readContext } from './context';
+import { countRefetches } from './counts';
+import { runUnawaited } from './errors';
+import { logAgentTask } from './memory';
 import {
-    clearAction,
-    readRunningAction,
-    runAction,
-    startQueuedAction,
-} from './actions';
-import { findNewWorkHint, findNudge } from './context';
-import { changeCounts, countTrim } from './counts';
-import { describeError } from './errors';
-import { restoreAgent, restoreMain } from './memory';
-import {
-    isUserPrompt,
-    recordCall,
+    recordDialog,
     recordPrompt,
-    recordTurnStart,
+    recordRefusal,
     startsTurn,
 } from './recording';
 
-const PLUGIN = 'recontext';
-
-interface Annotated {
-    readonly context?: readonly string[];
+interface BatchCall {
+    readonly tool_name: string;
+    readonly tool_input: unknown;
+    readonly tool_response?: unknown;
 }
 
-function addNote<T extends Annotated>(
-    target: T,
-    note: string,
-): T & Required<Annotated> {
-    return { ...target, context: [...(target.context ?? []), note] };
+function addContext(
+    prompt: PromptSubmitInput,
+    hint: string,
+): PromptSubmitInput {
+    return { ...prompt, context: [...(prompt.context ?? []), hint] };
 }
 
-function registerTurnHooks(on: On): void {
-    on('turn.start', async ($, e, next) => {
-        await recordTurnStart($, e);
-
-        return next(e);
-    }).catch((_api, e, next) => next(e));
-
-    on('turn.complete', async ($, e, next) => {
-        if (e.agentId == null && e.reason !== 'answer') {
-            await clearAction($);
-        }
-
-        return next(e);
-    }).catch((_api, e, next) => next(e));
-
-    on('session.state', { status: 'idle' }, async ($, e, next) => {
-        const action = await startQueuedAction($);
-
-        if (action !== null) {
-            runAction($, action).catch((error: unknown) => {
-                $.ui.log(describeError(error));
-            });
-        }
-
-        return next(e);
-    });
+function readCall(call: BatchCall): AnsweredCall {
+    return {
+        tool: call.tool_name,
+        input: readFields(call.tool_input),
+        answer: readContent(call.tool_response),
+    };
 }
 
-function registerMessageHooks(on: On, settings: Settings): void {
-    on('prompt.submit', async ($, e, next) => {
-        if (!isUserPrompt(e)) {
+async function followStep(
+    $: EngineInterface,
+    calls: readonly BatchCall[],
+    settings: Settings,
+): Promise<string | null> {
+    if (calls.some((call) => isOwnTool(call.tool_name))) {
+        return null;
+    }
+
+    const reading = await readContext($);
+
+    countRefetches($, reading.session, () => calls.map((one) => readCall(one)));
+
+    return findNudge($, reading, settings);
+}
+
+function registerTurnHooks(on: On, settings: Settings): void {
+    on('classic.PostToolBatch', async ($, e, next) => {
+        if (e.agent_id != null) {
             return next(e);
         }
 
-        await clearAction($);
-
-        const hint = startsTurn(e) ? await findNewWorkHint($) : null;
-        const prompt = hint === null ? e : addNote(e, hint);
-        const entered = await next(prompt);
-
-        if (entered.drop == null) {
-            await recordPrompt($, e, entered.text);
-        }
-
-        return entered;
-    }).catch((_api, e, next) => next(e));
-
-    on('tool.call', async ($, e, next) => {
-        const answer = await next(e);
-
-        if (e.agentId != null) {
-            return answer;
-        }
-
-        await recordCall($, e, answer);
-
-        if (answer.deny != null) {
-            return answer;
-        }
-
-        const nudge = await findNudge($, settings);
+        const [answer, nudge] = await Promise.all([
+            next(e),
+            followStep($, e.tool_calls, settings),
+        ]);
 
         if (nudge === null) {
             return answer;
         }
 
-        return addNote(answer, nudge);
+        return {
+            ...answer,
+            additionalContext: [...(answer.additionalContext ?? []), nudge],
+        };
     }).catch((_api, e, next) => next(e));
-}
 
-async function answerOwnAction(
-    $: EngineInterface,
-    messages: readonly SessionMessage[],
-    settings: Settings,
-): Promise<SessionCompactResult | null> {
-    const action = await readRunningAction($);
+    on('turn.start', { agentId: /./u }, ($, e, next) => {
+        const task = readText(e.text);
 
-    if (action === null) {
-        return { skip: 'the user spoke first' };
-    }
-
-    if (action.kind === 'compact') {
-        return null;
-    }
-
-    const { keepRecent } = settings;
-    const plan = planTrim(messages, { keepRecent, keep: action.keep });
-
-    await countTrim($, plan);
-
-    return { messages: applyTrim(messages, plan) };
-}
-
-function registerCompactionHook(on: On, settings: Settings): void {
-    on('session.compact', async ($, e, next) => {
-        const isOwn = next.origin.plugin === PLUGIN;
-        const answer = isOwn
-            ? await answerOwnAction($, e.messages, settings)
-            : null;
-
-        if (answer !== null) {
-            return answer;
+        if (e.agentId != null && task !== null) {
+            runUnawaited($, logAgentTask($, e.agentId, task));
         }
 
-        const instructions = extendInstructions(e.instructions ?? null);
-        const compacted = await next({ ...e, instructions });
+        return next(e);
+    }).catch((_api, e, next) => next(e));
 
-        if (compacted.skip != null || e.trigger === 'precompute') {
-            return compacted;
-        }
+    on(
+        'turn.complete',
+        { reason: ['aborted', 'refusal', 'error'] },
+        (_api, e, next) => {
+            if (e.agentId == null) {
+                clearAction();
+            }
 
-        if (e.agentId != null) {
-            await restoreAgent($, e.agentId, compacted.messages);
-
-            return compacted;
-        }
-
-        await restoreMain($, compacted.messages);
-        await changeCounts($, describeCompaction(e.trigger, isOwn));
-
-        if (!isOwn) {
-            await clearAction($);
-        }
-
-        return compacted;
-    }).catch((_api, e, next) => {
-        if (next.called || next.origin.plugin !== PLUGIN) {
             return next(e);
+        },
+    );
+
+    on('session.state', { status: 'idle' }, async ($, e, next) => {
+        const started = await startQueuedAction($);
+
+        if (started !== null) {
+            runUnawaited($, runAction($, started.action));
         }
 
-        return { skip: 'recontext could not prepare it' };
+        return next(e);
     });
 }
 
+function registerUserHooks(on: On): void {
+    on(
+        'prompt.submit',
+        { origin: { kind: /^(?:composer|bridge|sdk)$/u } },
+        async ($, e, next) => {
+            if (e.isMeta === true) {
+                return next(e);
+            }
+
+            clearAction();
+
+            const hint = startsTurn(e) ? await findNewWorkHint($) : null;
+            const prompt = hint === null ? e : addContext(e, hint);
+            const entered = await next(prompt);
+
+            if (entered.drop == null) {
+                runUnawaited($, recordPrompt($, e, entered.text));
+            }
+
+            return entered;
+        },
+    ).catch((_api, e, next) => next(e));
+
+    on('tool.call', { tool: 'AskUserQuestion' }, async ($, e, next) => {
+        const answer = await next(e);
+
+        if (e.agentId == null && answer.isError !== true) {
+            runUnawaited($, recordDialog($, answer.result));
+        }
+
+        return answer;
+    }).catch((_api, e, next) => next(e));
+
+    on(
+        'session.append',
+        {
+            door: 'tool-result',
+            message: {
+                content: {
+                    is_error: true,
+                    content: [/the user said:/u, { text: /the user said:/u }],
+                },
+            },
+        },
+        ($, e, next) => {
+            if (e.agentId == null && e.origin.kind === 'tool') {
+                const { tool } = e.origin;
+                const text = readContent(e.message.content);
+
+                runUnawaited($, recordRefusal($, { tool, text }));
+            }
+
+            return next(e);
+        },
+    ).catch((_api, e, next) => next(e));
+}
+
 export function registerHooks(on: On, settings: Settings): void {
-    registerTurnHooks(on);
-    registerMessageHooks(on, settings);
-    registerCompactionHook(on, settings);
+    registerTurnHooks(on, settings);
+    registerUserHooks(on);
 }
