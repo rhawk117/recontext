@@ -1,4 +1,5 @@
 import { joinSections } from '../sections';
+import { CHECKPOINT_TOOL, COMPACT_TOOL } from '../tool_names';
 import { renderCheckpoint, renderLastingParts } from './checkpoint';
 import type { SavedCheckpoint } from './checkpoint';
 import { renderLog } from './message_log';
@@ -10,7 +11,7 @@ export interface Recap {
 }
 
 const GAP =
-    'The conversation was just compacted. Tool results and files you no longer see are gone, so check one again before you rely on what the summary or a checkpoint says about it.';
+    'The conversation was just compacted, so earlier tool results are gone. What the summary kept from them still holds for everything you have not changed since. Read a file again before you edit it, or for a detail the summary lacks.';
 
 const MESSAGES =
     'What you were told before the compaction, word for word, oldest first. Earlier requests may already be done:';
@@ -18,7 +19,13 @@ const MESSAGES =
 const CURRENT_CHECKPOINT = 'Your checkpoint from just before the compaction:';
 
 const OUTDATED_CHECKPOINT =
-    'Notes from your last checkpoint. You worked on after saving it, so its goal, state and next step are left out:';
+    'Notes from your last checkpoint. You worked on after saving it, so its goal, state and next step are left out, and a fact below may be out of date too:';
+
+export const REQUESTS_DONE: string = [
+    'Any request from recontext above, to save a checkpoint or to compact, is done.',
+    `Do not call ${CHECKPOINT_TOOL} or ${COMPACT_TOOL} for it, and do not end your turn because of it.`,
+    'Carry on with the work.',
+].join(' ');
 
 function renderTitled(title: string, body: string): string | null {
     if (body === '') {

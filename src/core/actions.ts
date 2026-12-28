@@ -1,26 +1,22 @@
-export type Action =
-    | { readonly kind: 'trim'; readonly keep: readonly string[] }
-    | { readonly kind: 'compact' };
-
-export interface Assignment {
+export interface Action {
+    readonly task: 'compact' | 'resume';
     readonly session: number;
-    readonly action: Action;
 }
 
 export type ActionState =
     | { readonly status: 'none' }
-    | ({ readonly status: 'queued' | 'running' } & Assignment);
+    | ({ readonly status: 'queued' | 'running' } & Action);
 
 export const NO_ACTION: ActionState = { status: 'none' };
 
 export const QUEUED =
     'Queued. End your turn now with one short line. This runs once your turn has ended and no background agent is working, and then you are resumed.';
 
-const TRIMMED =
-    'Your old tool results are cleared. Everything else is still in your context. Carry on with your next step.';
-
-const COMPACTED =
+export const COMPACTED =
     'The conversation was compacted, and what you saved is back in your context. Carry on from there.';
+
+export const NOT_COMPACTED =
+    'Your turn ended, but nothing was compacted, because that had just happened. Carry on with your next step.';
 
 export function startAction(state: ActionState, session: number): ActionState {
     if (state.status !== 'queued') {
@@ -34,12 +30,12 @@ export function startAction(state: ActionState, session: number): ActionState {
     return { ...state, status: 'running' };
 }
 
-export function describeDone(action: Action): string {
-    if (action.kind === 'trim') {
-        return TRIMMED;
+export function carryOn(state: ActionState): ActionState {
+    if (state.status === 'queued' && state.task === 'resume') {
+        return NO_ACTION;
     }
 
-    return COMPACTED;
+    return state;
 }
 
 export function describeSkipped(reason: string): string {

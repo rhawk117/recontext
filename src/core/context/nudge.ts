@@ -1,7 +1,6 @@
-import { CHECKPOINT_TOOL, COMPACT_TOOL, TRIM_TOOL } from '../tool_names';
-import type { FillLevel } from './fill';
+import { CHECKPOINT_TOOL, COMPACT_TOOL } from '../tool_names';
 
-export type Advice = 'save' | 'trim' | 'compact';
+export type Advice = 'save' | 'compact';
 
 interface Nudge {
     readonly order: string;
@@ -35,17 +34,6 @@ const NUDGES: Readonly<Record<Advice, Nudge>> = {
         ],
         after: `${HABITS} ${DEPTH}`,
     },
-    trim: {
-        order: 'Clear your old tool results at the end of this step.',
-        reason: 'They fill most of your context, and you can get any of them back by running the call again.',
-        steps: [
-            FINISH_LAST,
-            `Call ${CHECKPOINT_TOOL} with ${CONTENTS}.`,
-            `Call ${TRIM_TOOL}. In \`keep\`, name each file or command whose result you still need word for word.`,
-            'End your turn with one short line. You are resumed straight after, with your recent results, every error and all messages in place.',
-        ],
-        after: `${HABITS} ${DEPTH}`,
-    },
     compact: {
         order: 'Compact at the end of this step.',
         reason: 'Otherwise it happens by itself soon, in the middle of whatever you are doing then.',
@@ -65,27 +53,9 @@ export const NEW_WORK_HINT: string = [
     '- **It builds on the work so far:** start on it now.',
 ].join('\n');
 
-const SMALLEST_HINT_TOKENS = 72_000;
-const HINT_INTERVAL_TOKENS = 20_000;
-
-export function findAdvice(level: FillLevel, canResume: boolean): Advice {
-    if (!canResume || level === 'calm') {
-        return 'save';
-    }
-
-    return level;
-}
-
 export function composeNudge(advice: Advice): string {
     const { order, reason, steps, after } = NUDGES[advice];
     const numbered = steps.map((step, index) => `${index + 1}. ${step}`);
 
     return [`**${order}** ${reason}`, numbered.join('\n'), after].join('\n\n');
-}
-
-export function isNewWorkHintDue(tokens: number, hintedAt: number): boolean {
-    const hasShrunk = tokens < hintedAt;
-    const hasGrown = tokens >= hintedAt + HINT_INTERVAL_TOKENS;
-
-    return tokens >= SMALLEST_HINT_TOKENS && (hasShrunk || hasGrown);
 }

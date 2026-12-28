@@ -2,10 +2,10 @@ import { test } from '@fast-check/vitest';
 import { describe, expect } from 'vitest';
 
 import { EMPTY_LOG } from '../../src/core/memory/message_log.ts';
-import { renderRecap } from '../../src/core/memory/recap.ts';
+import { renderRecap, REQUESTS_DONE } from '../../src/core/memory/recap.ts';
 
 const GAP =
-    'The conversation was just compacted. Tool results and files you no longer see are gone, so check one again before you rely on what the summary or a checkpoint says about it.';
+    'The conversation was just compacted, so earlier tool results are gone. What the summary kept from them still holds for everything you have not changed since. Read a file again before you edit it, or for a detail the summary lacks.';
 
 const CHECKPOINT = {
     goal: 'Fix login',
@@ -51,9 +51,15 @@ describe('renderRecap', { tags: ['core', 'unit'] }, () => {
         expect(renderRecap({ checkpoint, lost: EMPTY_LOG })).toBe(
             [
                 GAP,
-                'Notes from your last checkpoint. You worked on after saving it, so its goal, state and next step are left out:',
+                'Notes from your last checkpoint. You worked on after saving it, so its goal, state and next step are left out, and a fact below may be out of date too:',
                 NOTES,
             ].join('\n\n'),
+        );
+    });
+
+    test('settles requests that outlived the compaction they asked for', () => {
+        expect(REQUESTS_DONE).toBe(
+            'Any request from recontext above, to save a checkpoint or to compact, is done. Do not call mcp__recontext__checkpoint or mcp__recontext__compact for it, and do not end your turn because of it. Carry on with the work.',
         );
     });
 

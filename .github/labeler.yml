@@ -24,6 +24,11 @@ tests:
                 - vitest.config.ts
                 - stryker.config.json
 
+evals:
+    - changed-files:
+          - any-glob-to-any-file:
+                - evals/**
+
 tooling:
     - changed-files:
           - any-glob-to-any-file:

@@ -1,17 +1,17 @@
 {
     "name": "recontext",
-    "version": "0.1.0",
-    "description": "Nudges Claude as its context window fills, gives it tools to checkpoint, trim and compact its own context, and holds back built-in tools nobody uses.",
+    "version": "0.2.0",
+    "description": "Nudges Claude as its context window fills, gives it tools to checkpoint and compact its own context, and holds back built-in tools nobody uses.",
     "author": {
         "name": "rhawk117"
     },
     "license": "Apache-2.0",
     "types": "./types/index.d.ts",
     "userConfig": {
-        "trimPercent": {
+        "savePercent": {
             "type": "number",
-            "title": "Suggest trimming at",
-            "description": "Percent of the auto-compaction point at which Claude is told to checkpoint and clear old tool results.",
+            "title": "Suggest saving at",
+            "description": "Percent of the auto-compaction point at which Claude is told to save a checkpoint.",
             "default": 70,
             "min": 1,
             "max": 99
@@ -23,13 +23,6 @@
             "default": 85,
             "min": 1,
             "max": 99
-        },
-        "keepRecent": {
-            "type": "number",
-            "title": "Recent results to keep",
-            "description": "How many of the newest messages holding tool results a trim leaves alone.",
-            "default": 10,
-            "min": 1
         },
         "unusedDays": {
             "type": "number",

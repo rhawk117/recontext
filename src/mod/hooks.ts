@@ -1,12 +1,10 @@
 import type { EngineInterface, On, PromptSubmitInput } from 'claude-code';
 
-import { readContent, readFields, readText } from '../core/input';
+import { readContent, readText } from '../core/input';
 import type { Settings } from '../core/settings';
 import { isOwnTool } from '../core/tool_names';
-import type { AnsweredCall } from '../core/usage/call_key';
-import { clearAction, runAction, startQueuedAction } from './actions';
+import { clearAction, noteWork, runAction, startQueuedAction } from './actions';
 import { findNewWorkHint, findNudge, readContext } from './context';
-import { countRefetches } from './counts';
 import { runUnawaited } from './errors';
 import { logAgentTask } from './memory';
 import {
@@ -17,12 +15,6 @@ import {
 } from './recording';
 import { markUsed } from './tool_loading';
 
-interface BatchCall {
-    readonly tool_name: string;
-    readonly tool_input: unknown;
-    readonly tool_response?: unknown;
-}
-
 function addContext(
     prompt: PromptSubmitInput,
     hint: string,
@@ -30,36 +22,25 @@ function addContext(
     return { ...prompt, context: [...(prompt.context ?? []), hint] };
 }
 
-function readCall(call: BatchCall): AnsweredCall {
-    return {
-        tool: call.tool_name,
-        input: readFields(call.tool_input),
-        answer: readContent(call.tool_response),
-    };
-}
-
 async function followStep(
     $: EngineInterface,
-    calls: readonly BatchCall[],
+    tools: readonly string[],
     settings: Settings,
 ): Promise<string | null> {
-    if (calls.some((call) => isOwnTool(call.tool_name))) {
+    if (tools.some((tool) => isOwnTool(tool))) {
         return null;
     }
 
-    const reading = await readContext($);
+    noteWork();
 
-    countRefetches($, reading.session, () => calls.map((one) => readCall(one)));
-
-    return findNudge($, reading, settings);
+    return findNudge(await readContext($), settings);
 }
 
 function registerTurnHooks(on: On, settings: Settings): void {
     on('classic.PostToolBatch', async ($, e, next) => {
-        markUsed(
-            $,
-            e.tool_calls.map((call) => call.tool_name),
-        );
+        const tools = e.tool_calls.map((call) => call.tool_name);
+
+        markUsed($, tools);
 
         if (e.agent_id != null) {
             return next(e);
@@ -67,7 +48,7 @@ function registerTurnHooks(on: On, settings: Settings): void {
 
         const [answer, nudge] = await Promise.all([
             next(e),
-            followStep($, e.tool_calls, settings),
+            followStep($, tools, settings),
         ]);
 
         if (nudge === null) {
@@ -103,10 +84,10 @@ function registerTurnHooks(on: On, settings: Settings): void {
     );
 
     on('session.state', { status: 'idle' }, async ($, e, next) => {
-        const started = await startQueuedAction($);
+        const task = await startQueuedAction($);
 
-        if (started !== null) {
-            runUnawaited($, runAction($, started.action));
+        if (task !== null) {
+            runUnawaited($, runAction($, task));
         }
 
         return next(e);

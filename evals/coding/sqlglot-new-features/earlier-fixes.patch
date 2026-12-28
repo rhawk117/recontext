@@ -1,0 +1,180 @@
+diff --git a/sqlglot/executor/env.py b/sqlglot/executor/env.py
+index 7ff9c93..d7b425a 100644
+--- a/sqlglot/executor/env.py
++++ b/sqlglot/executor/env.py
+@@ -79,6 +79,10 @@ def filter_nulls(func, empty_null=True):
+     return _func
+ 
+ 
++def filter_rows(values, conditions):
++    return (value for value, condition in zip(values, conditions) if condition)
++
++
+ def null_if_any(*required):
+     """
+     Decorator that makes a function return `None` if any of the `required` arguments are `None`.
+@@ -254,6 +258,7 @@ ENV = {
+     "ARRAYUNIQUEAGG": filter_nulls(lambda acc: list(set(acc))),
+     "AVG": filter_nulls(statistics.fmean if PYTHON_VERSION >= (3, 8) else statistics.mean),  # type: ignore
+     "COUNT": filter_nulls(lambda acc: sum(1 for _ in acc), False),
++    "FILTER": filter_rows,
+     "FIRST": lambda acc: next(iter(acc), None),
+     "MAX": filter_nulls(max),
+     "MIN": filter_nulls(min),
+diff --git a/sqlglot/executor/python.py b/sqlglot/executor/python.py
+index f5db5a9..527ddba 100644
+--- a/sqlglot/executor/python.py
++++ b/sqlglot/executor/python.py
+@@ -496,10 +496,14 @@ class PythonExecutor:
+         for reader, ctx in context:
+             sink.append(reader.row + ctx.eval_tuple(projections))
+ 
++        source_columns = range(len(context.columns))
+         sort_ctx = self.context(
+             {
++                **{
++                    name: Table(all_columns, sink.rows, table.column_range or source_columns)
++                    for name, table in context.tables.items()
++                },
+                 None: sink,
+-                **{table: sink for table in context.tables},
+             }
+         )
+         sort_ctx.sort(self.generate_tuple(step.key))
+diff --git a/sqlglot/executor/table.py b/sqlglot/executor/table.py
+index 68fbc3c..8646175 100644
+--- a/sqlglot/executor/table.py
++++ b/sqlglot/executor/table.py
+@@ -24,10 +24,6 @@ class Table:
+ 
+     def add_columns(self, *columns: str) -> None:
+         self.columns += columns
+-        if self.column_range:
+-            self.column_range = range(
+-                self.column_range.start, self.column_range.stop + len(columns)
+-            )
+         self.reader = RowReader(self.columns, self.column_range)
+ 
+     def append(self, row: t.Any) -> None:
+diff --git a/sqlglot/generators/python.py b/sqlglot/generators/python.py
+index f4a8c43..bd59bfc 100644
+--- a/sqlglot/generators/python.py
++++ b/sqlglot/generators/python.py
+@@ -139,6 +139,15 @@ class PythonGenerator(generator.Generator):
+         exp.Star: lambda *_: "1",
+     }
+ 
++    def filter_sql(self, expression: exp.Filter) -> str:
++        condition = expression.expression.this
++        agg = expression.this.copy()
++
++        for column in list(agg.find_all(exp.Column)):
++            column.replace(exp.Anonymous(this="FILTER", expressions=[column.copy(), condition]))
++
++        return self.sql(agg)
++
+     def slice_sql(self, expression: exp.Slice) -> str:
+         step = self.sql(expression, "step")
+         sql = f"{self.sql(expression.this)}:{self.sql(expression.expression)}"
+diff --git a/sqlglot/planner.py b/sqlglot/planner.py
+index cdf8bbd..4e77a80 100644
+--- a/sqlglot/planner.py
++++ b/sqlglot/planner.py
+@@ -137,7 +137,10 @@ class Step:
+                 aggregations[expression] = None
+ 
+             for agg in agg_funcs:
+-                for operand in agg.unnest_operands():
++                filter_ = agg.parent if isinstance(agg.parent, exp.Filter) else None
++                conditions = [filter_.expression.this] if filter_ else []
++
++                for operand in [*agg.unnest_operands(), *conditions]:
+                     targets = (
+                         operand.expressions if isinstance(operand, exp.Distinct) else [operand]
+                     )
+@@ -234,6 +237,12 @@ class Step:
+                 for i, ordered in enumerate(order.expressions):
+                     if extract_agg_operands(exp.alias_(ordered.this, f"_o_{i}", quoted=True)):
+                         ordered.this.replace(exp.column(f"_o_{i}", aggregate.name, quoted=True))
++                        continue
++
++                    for node in ordered.this.walk():
++                        name = intermediate.get(node)
++                        if name:
++                            node.replace(exp.column(name, step.name))
+ 
+                 set_ops_and_aggs(aggregate)
+ 
+diff --git a/tests/test_executor.py b/tests/test_executor.py
+index 7b8a204..bcabb3d 100644
+--- a/tests/test_executor.py
++++ b/tests/test_executor.py
+@@ -1774,3 +1774,68 @@ class TestExecutor(unittest.TestCase):
+             "SELECT COUNT(DISTINCT a, b) AS c FROM t", schema=schema, tables={"t": rows}
+         )
+         self.assertEqual(result.rows, [(2,)])
++
++    def test_aggregate_operands_over_a_join(self):
++        tables = {
++            "t": [{"a": 1, "c": 10}, {"a": 2, "c": 5}, {"a": 3, "c": None}, {"a": 3, "c": 7}],
++            "u": [{"a": 1}, {"a": 3}],
++        }
++
++        for sql, expected in (
++            (
++                "SELECT t.a, COUNT(*) FROM t JOIN u ON t.a > u.a GROUP BY t.a ORDER BY t.a",
++                [(2, 1), (3, 2)],
++            ),
++            (
++                "SELECT t.a, SUM(t.c + 1) AS s FROM t LEFT JOIN u ON t.a = u.a GROUP BY t.a ORDER BY t.a",
++                [(1, 11), (2, 6), (3, 8)],
++            ),
++        ):
++            with self.subTest(sql):
++                self.assertEqual(execute(sql, tables=tables, dialect="duckdb").rows, expected)
++
++    def test_aggregate_filter(self):
++        tables = {
++            "t": [{"a": 1, "c": 10}, {"a": 2, "c": 5}, {"a": 3, "c": None}, {"a": 3, "c": 7}],
++            "u": [{"a": 1}, {"a": 3}],
++        }
++
++        for sql, expected in (
++            (
++                "SELECT t.a, COUNT(*) FILTER (WHERE t.c > 6) AS n FROM t GROUP BY t.a ORDER BY t.a",
++                [(1, 1), (2, 0), (3, 1)],
++            ),
++            (
++                "SELECT SUM(c * 2) FILTER (WHERE a > 5) AS s FROM t",
++                [(None,)],
++            ),
++            (
++                "SELECT COUNT(DISTINCT a) FILTER (WHERE c IS NOT NULL) AS n FROM t",
++                [(3,)],
++            ),
++        ):
++            with self.subTest(sql):
++                self.assertEqual(execute(sql, tables=tables, dialect="duckdb").rows, expected)
++
++    def test_order_by_a_column_that_an_alias_shadows(self):
++        tables = {
++            "t": [{"a": 1, "c": 10}, {"a": 2, "c": 5}, {"a": 3, "c": None}, {"a": 3, "c": 7}],
++            "u": [{"a": 1}, {"a": 3}],
++        }
++
++        for sql, expected in (
++            (
++                "SELECT -a AS a FROM t ORDER BY t.a",
++                [(-1,), (-2,), (-3,), (-3,)],
++            ),
++            (
++                "SELECT -a AS a FROM t ORDER BY a",
++                [(-3,), (-3,), (-2,), (-1,)],
++            ),
++            (
++                "SELECT -a AS a, COUNT(*) AS n FROM t GROUP BY t.a ORDER BY t.a",
++                [(-1, 1), (-2, 1), (-3, 2)],
++            ),
++        ):
++            with self.subTest(sql):
++                self.assertEqual(execute(sql, tables=tables, dialect="duckdb").rows, expected)
