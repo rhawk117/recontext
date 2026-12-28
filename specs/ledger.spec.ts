@@ -110,7 +110,7 @@ describe('ledger', { tags: ['core', 'unit'] }, () => {
                 '',
                 'Trims: 3, clearing 61 tool results (about 210k tokens)',
                 'Fetched again later: 4 of 61 (7%). If this is high, raise keepRecent',
-                'Compactions: 5 chosen by Claude, 2 automatic, 1 by you',
+                'Compactions: 5 chosen by Claude, 2 automatic, 1 by you. If most are automatic, lower compactPercent',
             ].join('\n'),
         );
     });
