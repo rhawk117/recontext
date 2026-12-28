@@ -31,7 +31,6 @@ Use `--tag coding` for the coding sessions, `--case long-read` for one case and 
 
 | Case           | What it shows                                                                                                                                                                                      |
 | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `find-*` (5)   | A question about sqlglot with one right place. Is the answer right, did Claude choose `recontext:finder`, and did it trust the result                                                              |
 | `long-read`    | 40 files whose readings exist only in tool results. Are all of them right after several compactions, without reading files twice                                                                   |
 | `memory`       | One long request with rules, two of them changed later, then 30 files, then the work. Does the result keep every rule, and the remarks that stood in the files                                     |
 | `house-style`  | One long request with 15 small wishes for the files at the end, two of them changed later, then 20 files. How many of the wishes hold after several compactions                                    |
@@ -53,7 +52,7 @@ Claude sees the queries but not the right results, which come from DuckDB and st
 ## Reading the report
 
 - **`Δ`** is what recontext adds. Expect it near zero where Claude does well anyway. Then compare the cost of the runs.
-- **Graders marked `with-only`** don't count. They show whether the finder was used and whether the session was compacted at all. If `was-compacted` fails, that run says nothing about compaction.
+- **Graders marked `with-only`** don't count. They show whether the session was compacted at all. If `was-compacted` fails, that run says nothing about compaction.
 - Three runs only show large differences. Use `--runs 8` before you trust a close result.
 
 ## What this cannot test

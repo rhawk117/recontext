@@ -18,7 +18,7 @@ const CONTENTS =
     'the goal, every limit the user gave, what is done and what proves it, what is left, and the next step';
 
 const HABITS =
-    'From then on, read the part of a file you need, and give broad searches to the recontext:finder agent.';
+    'From then on, read the part of a file you need, and give broad searches to a subagent.';
 
 const DEPTH =
     'There is room to finish this properly, so keep your normal depth and checks.';

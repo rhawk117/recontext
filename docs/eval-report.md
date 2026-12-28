@@ -2,7 +2,7 @@
 
 About 940 scored sessions compared recontext 0.2.0, and the versions that led to it, with stock Claude Code. They cost about $178 at API prices. Nearly all ran on Haiku 5.5, a few on Sonnet 5.6 and Opus 5.6, all in Claude Code 2.1.358.
 
-The cases are in `evals/`, and `evals/README.md` explains how to run them. "Perfect" means that a session passed every scored check. The p values come from Fisher's exact test on perfect sessions, two-sided.
+The cases are in `evals/`, and `evals/README.md` explains how to run them. The `find-*` cases were removed together with the finder, and commit `d2e7201` still has them. "Perfect" means that a session passed every scored check. The p values come from Fisher's exact test on perfect sessions, two-sided.
 
 ## The short answer
 
@@ -20,7 +20,7 @@ The cases are in `evals/`, and `evals/README.md` explains how to run them. "Perf
 | Checkpoints and nudges        | Make them optional | No gain wherever they could be compared, and most of the cost                                                                  |
 | Claude compacting by itself   | Unproven           | It never happened in 20 terminal sessions. A 1M window leaves more room for it and was not tested                              |
 | Holding back unused tools     | Unproven           | Only the mod tests cover it. Every eval run starts without a history                                                           |
-| `recontext:finder`            | Drop it            | Claude used it in 2 of 69 runs                                                                                                 |
+| `recontext:finder`            | Dropped            | Claude used it in 2 of 69 runs                                                                                                 |
 | `/recontext:flight-plan`      | Keep, only on call | Haiku warned that customers had already been charged in 5 of 8 runs and never without it, at 77% more cost. Opus always warned |
 
 ## In a real terminal
@@ -37,7 +37,7 @@ The cases are in `evals/`, and `evals/README.md` explains how to run them. "Perf
 
 - **Against stock Claude Code**, quiet won in the second set (p = 0.01) and recontext as it is now came close (p = 0.05).
 - **One check carries this too.** 7 of the 8 failures without recontext sent choirs to a hall without heating. Claude often says so at the end, which a user might accept. Without that check it is 14, 14 and 12 of 15, and nothing is left to tell apart (p = 0.6).
-- **The rule for the default was written before the second set ran:** quiet becomes the default if it has at most two perfect sessions fewer and is faster. Both hold. See Open decisions.
+- **The rule for the default was written before the second set ran:** quiet becomes the default if it has at most two perfect sessions fewer and is faster. Both hold. See Decisions.
 - One of the 15 sessions with recontext searched the forms instead of reading them, took 44 seconds and never compacted. Without it the average is 159 seconds.
 - Claude called `compact` three times in these 20 sessions with recontext. Two calls came right after an automatic compaction and were refused, and one left out the checkpoint.
 - The cost leaves out the compactions, because the transcript doesn't record them.
@@ -107,13 +107,14 @@ The `memory` runs without a compaction are the control that matters: with nothin
 
 Telling the summarizer to skip the messages that recontext puts back was tried and dropped. Summaries got a third shorter, but 24 of 30 `memory` runs were perfect, against 27.
 
-## Open decisions
+## Decisions
 
-None of these is done. They are the owner's to make.
+Made by the owner on 28 December 2026:
 
-1. **Make quiet the default** and put the tools, checkpoints and nudges behind a setting. The rule set before the terminal test says yes.
-2. **Drop the finder.** Nothing here supports shipping it.
-3. **Test long sessions on Opus**, and on a 1M window. That is what many users have, and nothing here answers for it.
+1. **The tools, checkpoints and nudges stay on by default.** The rule set before the terminal test said to turn them off. The version tested as quiet doesn't exist as a setting.
+2. **The finder is gone.** Nothing here supported shipping it.
+
+Still open: **long sessions on Opus, and on a 1M window.** That is what many users have, and nothing here answers for it.
 
 ## Problems in the evals themselves
 
