@@ -1,11 +1,11 @@
 import { atom, read, update } from 'claude-code';
 import type { Atom, EngineInterface } from 'claude-code';
 
-import type { Checkpoint } from '../core/checkpoint';
+import type { Checkpoint, SavedCheckpoint } from '../core/checkpoint';
 import type { Level } from '../core/fill';
 import type { PendingAction } from '../core/requests';
 import { addWords, NO_WORDS } from '../core/words';
-import type { Words } from '../core/words';
+import type { Said, Words } from '../core/words';
 
 const announced: Atom<Level> = atom(
     { plugin: 'recontext', key: 'announced' },
@@ -17,7 +17,7 @@ const canResume: Atom<boolean> = atom(
     false,
 );
 
-const savedCheckpoint: Atom<Checkpoint | null> = atom(
+const savedCheckpoint: Atom<SavedCheckpoint | null> = atom(
     { plugin: 'recontext', key: 'checkpoint' },
     null,
 );
@@ -30,6 +30,16 @@ const limit: Atom<number | null> = atom(
 const pending: Atom<PendingAction | null> = atom(
     { plugin: 'recontext', key: 'pending' },
     null,
+);
+
+const cleared: Atom<readonly string[]> = atom(
+    { plugin: 'recontext', key: 'cleared' },
+    [],
+);
+
+const hintedAt: Atom<number> = atom(
+    { plugin: 'recontext', key: 'hintedAt' },
+    0,
 );
 
 const words: Atom<Words> = atom(
@@ -65,7 +75,7 @@ export async function writeCanResume(
 
 export function readSavedCheckpoint(
     $: EngineInterface,
-): Promise<Checkpoint | null> {
+): Promise<SavedCheckpoint | null> {
     return read($, savedCheckpoint);
 }
 
@@ -73,7 +83,60 @@ export async function writeCheckpoint(
     $: EngineInterface,
     checkpoint: Checkpoint,
 ): Promise<void> {
-    await update($, savedCheckpoint, () => checkpoint, { lasts: 'transcript' });
+    await update($, savedCheckpoint, () => ({ checkpoint, isCurrent: true }), {
+        lasts: 'transcript',
+    });
+}
+
+export async function outdateCheckpoint($: EngineInterface): Promise<void> {
+    const saved = await read($, savedCheckpoint);
+
+    if (saved === null || !saved.isCurrent) {
+        return;
+    }
+
+    await update(
+        $,
+        savedCheckpoint,
+        (current) =>
+            current === null ? null : { ...current, isCurrent: false },
+        { lasts: 'transcript' },
+    );
+}
+
+export function readHintedAt($: EngineInterface): Promise<number> {
+    return read($, hintedAt);
+}
+
+export async function writeHintedAt(
+    $: EngineInterface,
+    tokens: number,
+): Promise<void> {
+    await update($, hintedAt, () => tokens);
+}
+
+export async function addCleared(
+    $: EngineInterface,
+    calls: readonly string[],
+): Promise<void> {
+    await update($, cleared, (current) => [...current, ...calls]);
+}
+
+export async function takeCleared(
+    $: EngineInterface,
+    call: string,
+): Promise<boolean> {
+    let isTaken = false;
+
+    await update($, cleared, (current) => {
+        const index = current.indexOf(call);
+
+        isTaken = index !== -1;
+
+        return isTaken ? current.toSpliced(index, 1) : current;
+    });
+
+    return isTaken;
 }
 
 export function readLimit($: EngineInterface): Promise<number | null> {
@@ -98,15 +161,41 @@ export async function writePending(
     await update($, pending, () => action);
 }
 
-export function readWords($: EngineInterface): Promise<Words> {
-    return read($, words);
+export async function readWords(
+    $: EngineInterface,
+    agentId: string | null,
+): Promise<Words> {
+    if (agentId === null) {
+        return read($, words);
+    }
+
+    const { value } = await $.state.get({
+        plugin: 'recontext',
+        key: 'task',
+        id: agentId,
+    });
+
+    return value ?? NO_WORDS;
 }
 
 export async function recordWords(
     $: EngineInterface,
-    said: string,
+    said: Said,
 ): Promise<void> {
     await update($, words, (current) => addWords(current, said), {
         lasts: 'transcript',
     });
+}
+
+export async function recordTask(
+    $: EngineInterface,
+    agentId: string,
+    said: Said,
+): Promise<void> {
+    const task = await readWords($, agentId);
+
+    await $.state.set(
+        { plugin: 'recontext', key: 'task', id: agentId },
+        addWords(task, said),
+    );
 }

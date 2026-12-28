@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'claude-code/testing';
+import { describe, expect, mock, test } from 'claude-code/testing';
 import type { Plugin } from 'claude-code/testing';
 import type { On, SessionMessage } from 'claude-code';
 
@@ -63,6 +63,8 @@ function fakeHost(on: On, tokens: number): Host {
     const summarized: string[] = [];
     const instructions: string[] = [];
 
+    mock.clock(on);
+    mock.store(on);
     on('session.start', () => ({ cwd: '/work' }));
     on('tool.register', (_api, e) => ({
         value: { tool: `mcp__recontext__${e.name}` },
@@ -80,6 +82,7 @@ function fakeHost(on: On, tokens: number): Host {
     on('turn.complete', () => ({ text: '' }));
     on('session.state', (_api, e) => ({ status: e.status }));
     on('ui.toast', () => ({ value: undefined }));
+    on('command.register', (_api, e) => ({ value: { command: e.name } }));
     on('prompt.submit', (_api, e) => {
         prompts.push(e.text);
 
@@ -215,5 +218,55 @@ describe('recontext', () => {
         await $.session.state({ status: 'idle' });
 
         expect([host.summarized, host.prompts]).toEqual([[], []]);
+    });
+
+    test('saves what the user picks in a dialog and why they refuse', async ($, on) => {
+        on('tool.call', { tool: 'AskUserQuestion' }, () => ({
+            result: { answers: { 'Which store?': 'Redis' } },
+        }));
+        on('tool.call', { tool: 'Write' }, () => ({
+            deny: 'To tell you how to proceed, the user said:\nuse pnpm',
+        }));
+
+        const host = fakeHost(on, 90_000);
+
+        await $.session.start(SESSION);
+        await $.tool.call({ tool: 'AskUserQuestion', questions: [] });
+        await $.tool.call({ tool: 'Write', file_path: 'a', content: '' });
+        await $.session.compact({ trigger: 'auto', messages: transcript() });
+
+        expect(host.notes.join('')).toContain('Answer: Redis');
+        expect(host.notes.join('')).toContain('use pnpm');
+    });
+
+    test('leaves out the state of a checkpoint that work has passed', async ($, on) => {
+        const host = fakeHost(on, 90_000);
+
+        await $.session.start(SESSION);
+        await $.tool.call({
+            tool: 'mcp__recontext__checkpoint',
+            ...CHECKPOINT,
+        });
+        await $.tool.call({ tool: 'Bash', command: 'ls' });
+        await $.session.compact({ trigger: 'auto', messages: transcript() });
+
+        expect(host.notes.join('')).toContain('Leave the API alone');
+        expect(host.notes.join('')).not.toContain('Cause found');
+    });
+
+    test('hints at a fresh start once the context is large', async ($, on) => {
+        const hints: string[] = [];
+
+        on('prompt.submit', { wait: false }, (_api, e, next) => {
+            hints.push(...(e.context ?? []));
+
+            return next(e);
+        });
+        fakeHost(on, 80_000);
+        await $.session.start(SESSION);
+        await $.prompt.submit(TYPED);
+        await $.prompt.submit(TYPED);
+
+        expect(hints).toHaveLength(1);
     });
 });
