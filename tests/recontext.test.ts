@@ -2,13 +2,14 @@ import { describe, expect, test } from 'claude-code/testing';
 import type { Plugin } from 'claude-code/testing';
 import type { On, SessionMessage } from 'claude-code';
 
-const LONG_RESULT = 'x'.repeat(40_000);
+const LONG_RESULT = 'x'.repeat(80_000);
 
 const CHECKPOINT = {
     goal: 'Fix the login test',
+    constraints: ['Leave the API alone (user)'],
     state: 'Cause found',
+    facts: ['Mocking the clock failed'],
     next: 'Patch auth.ts',
-    keep: ['Mocking the clock failed'],
 };
 
 const FINISHED_TURN = {
@@ -29,6 +30,7 @@ interface Host {
     readonly prompts: readonly string[];
     readonly notes: readonly string[];
     readonly summarized: readonly string[];
+    readonly instructions: readonly string[];
 }
 
 function transcript(): SessionMessage[] {
@@ -59,6 +61,7 @@ function fakeHost(on: On, tokens: number): Host {
     const prompts: string[] = [];
     const notes: string[] = [];
     const summarized: string[] = [];
+    const instructions: string[] = [];
 
     on('session.start', () => ({ cwd: '/work' }));
     on('tool.register', (_api, e) => ({
@@ -89,11 +92,12 @@ function fakeHost(on: On, tokens: number): Host {
     });
     on('session.compact', (_api, e, next) => {
         summarized.push(next.origin.plugin);
+        instructions.push(e.instructions ?? '');
 
         return { messages: e.messages };
     });
 
-    return { prompts, notes, summarized };
+    return { prompts, notes, summarized, instructions };
 }
 
 const SESSION = {
@@ -121,18 +125,18 @@ const OPTIONS = {
 
 describe('recontext', () => {
     test('nudges once per level, behind the tool result', async ($, on) => {
-        fakeHost(on, 55_000);
+        fakeHost(on, 75_000);
         await $.session.start(SESSION);
 
         const first = await $.tool.call({ tool: 'Bash', command: 'ls' });
         const second = await $.tool.call({ tool: 'Bash', command: 'ls' });
 
-        expect(first.context?.[0]).toContain('55k of 100k tokens used (55%)');
+        expect(first.context?.[0]).toContain('mcp__recontext__compact');
         expect(second.context).toBeUndefined();
     });
 
     test('stays quiet while there is room', async ($, on) => {
-        fakeHost(on, 20_000);
+        fakeHost(on, 60_000);
         await $.session.start(SESSION);
 
         const answer = await $.tool.call({ tool: 'Bash', command: 'ls' });
@@ -156,7 +160,7 @@ describe('recontext', () => {
 
             expect(host.summarized).toEqual([]);
             expect(host.prompts).toEqual([
-                'Cleared 2 old tool results, about 20k tokens. Everything else is still in your context. Continue with your next step: Patch auth.ts',
+                'Cleared 2 old tool results. Everything else is still in your context. Continue with your next step: Patch auth.ts',
             ]);
         },
     );
@@ -176,7 +180,8 @@ describe('recontext', () => {
             await $.session.state({ status: 'idle' });
 
             expect(host.summarized).toEqual(['recontext']);
-            expect(host.notes.join('')).toContain('Mocking the clock failed');
+            expect(host.instructions.join('')).toContain('Keep every limit');
+            expect(host.notes.join('')).toContain('Leave the API alone');
             expect(host.prompts).toHaveLength(1);
         },
     );

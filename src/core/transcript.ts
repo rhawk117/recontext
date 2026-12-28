@@ -1,5 +1,3 @@
-import { formatTokens } from './fill';
-
 export interface ToolUse {
     tool_use_id: string;
     tool: string;
@@ -36,7 +34,6 @@ interface ClearRule {
 }
 
 const CHARACTERS_PER_TOKEN = 4;
-const SHORTEST_CLEARED = 1000;
 
 function estimateTokens(text: string): number {
     return Math.round(text.length / CHARACTERS_PER_TOKEN);
@@ -48,32 +45,30 @@ function mentions(use: ToolUse, wanted: string): boolean {
     );
 }
 
-function findClearableTool(result: ToolResult, rule: ClearRule): string | null {
-    const use = rule.uses.get(result.tool_use_id) ?? null;
-    const isShort = result.text.length < SHORTEST_CLEARED;
+function describeCleared(tool: string): string {
+    return `[${tool} result cleared. Run it again if you need it.]`;
+}
 
-    if (use === null || isShort || result.isError) {
+function findReplacement(result: ToolResult, rule: ClearRule): string | null {
+    const use = rule.uses.get(result.tool_use_id) ?? null;
+
+    if (use === null || result.isError) {
         return null;
     }
 
-    return rule.keep.some((wanted) => mentions(use, wanted)) ? null : use.tool;
+    const text = describeCleared(use.tool);
+    const isLonger = result.text.length > text.length;
+    const isKept = rule.keep.some((wanted) => mentions(use, wanted));
+
+    return isLonger && !isKept ? text : null;
 }
 
 function clearResult(result: ToolResult, rule: ClearRule): ToolResult {
-    const tool = findClearableTool(result, rule);
+    const text = findReplacement(result, rule);
 
-    if (tool === null) {
-        return result;
-    }
-
-    const tokens = estimateTokens(result.text);
-    const size = formatTokens(tokens);
-
-    return {
-        tool_use_id: result.tool_use_id,
-        text: `[${tool} result cleared to save about ${size} tokens. Run it again if you need it.]`,
-        isError: false,
-    };
+    return text === null
+        ? result
+        : { tool_use_id: result.tool_use_id, text, isError: false };
 }
 
 function resultsOf(message: Message): readonly ToolResult[] {
@@ -118,7 +113,7 @@ export function trimTranscript(
     const old = findOldAnswers(messages, options.keepRecent);
     const cleared = [...old]
         .flatMap((message) => resultsOf(message))
-        .filter((result) => findClearableTool(result, rule) !== null);
+        .filter((result) => findReplacement(result, rule) !== null);
 
     return {
         messages: messages.map((message) =>

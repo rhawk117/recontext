@@ -1,12 +1,11 @@
-import { test } from '@fast-check/vitest';
+import { fc, test } from '@fast-check/vitest';
 import { describe, expect } from 'vitest';
 
 import { composeNudge } from '../src/core/nudge.ts';
 
 const SITUATION = {
     fill: { tokens: 260_000, limit: 367_000 },
-    trim: { messages: [], results: 42, tokens: 95_000 },
-    hasCheckpoint: false,
+    trim: { messages: [], results: 42, tokens: 120_000 },
     canResume: true,
 };
 
@@ -15,35 +14,22 @@ const LITTLE_TO_CLEAR = {
     trim: { messages: [], results: 1, tokens: 1000 },
 };
 
-const OPENING = 'Context: 260k of 367k tokens used (70%).';
+const HABITS =
+    'From here on, read the part of a file you need, and give broad searches to a subagent.';
 
-const LIMIT =
-    'The conversation is compacted automatically at about 367k tokens, possibly in the middle of a step.';
+const DEPTH =
+    'There is room to finish this properly, so keep working at your normal depth.';
 
-const COMPACT = `${OPENING} ${LIMIT} To choose the moment yourself, finish the current step and its checks, then call mcp__recontext__compact with a checkpoint. You are resumed straight after.`;
+const COMPACT = `When the current step and its checks are done, call mcp__recontext__compact with a checkpoint. It compacts the conversation, puts your checkpoint back word for word and resumes you straight after. ${DEPTH}`;
 
-const SAVE =
-    'At your next natural pause, save a checkpoint with mcp__recontext__checkpoint. You get it back word for word after any compaction.';
+function level(): fc.Arbitrary<'trim' | 'compact'> {
+    return fc.constantFrom('trim', 'compact');
+}
 
 describe('composeNudge', { tags: ['core', 'unit'] }, () => {
-    test('asks for a checkpoint and says there is room at the first level', () => {
-        expect(composeNudge('notice', SITUATION)).toBe(
-            `${OPENING} There is room to finish this properly, so keep working at your normal depth. ${SAVE} From here on, read the part of a file you need instead of the whole file, and give broad searches to a subagent.`,
-        );
-    });
-
-    test('asks for an update when a checkpoint exists', () => {
-        const nudge = composeNudge('notice', {
-            ...SITUATION,
-            hasCheckpoint: true,
-        });
-
-        expect(nudge).toContain('bring your checkpoint up to date with');
-    });
-
-    test('suggests a trim when it would free enough', () => {
+    test('suggests a checkpoint and a trim when it frees enough', () => {
         expect(composeNudge('trim', SITUATION)).toBe(
-            `${OPENING} About 95k tokens are old tool results. When the current step is done, call mcp__recontext__trim to clear them. Your recent results, every error and all of your own messages stay, and you are resumed straight after.`,
+            `Your context holds many old tool results. When the current step is done, save a checkpoint with mcp__recontext__checkpoint, then call mcp__recontext__trim. It clears those results, keeps your recent ones, every error and all messages, and resumes you straight after. ${HABITS} ${DEPTH}`,
         );
     });
 
@@ -54,18 +40,29 @@ describe('composeNudge', { tags: ['core', 'unit'] }, () => {
     test('suggests compacting at the last level', () => {
         expect(composeNudge('compact', SITUATION)).toBe(COMPACT);
     });
+});
 
-    const levels = [{ level: 'trim' }, { level: 'compact' }] as const;
-
-    test.each(levels)(
-        'offers only a checkpoint at $level when nobody can resume the turn',
-        ({ level }) => {
-            const nudge = composeNudge(level, {
+describe('composeNudge', { tags: ['core', 'property'] }, () => {
+    test.prop([level()])(
+        'offers only a checkpoint when nobody can resume the turn',
+        (reached) => {
+            const nudge = composeNudge(reached, {
                 ...SITUATION,
                 canResume: false,
             });
 
-            expect(nudge).toBe(`${OPENING} ${LIMIT} ${SAVE}`);
+            expect(nudge).toBe(
+                `When the current step is done, save a checkpoint with mcp__recontext__checkpoint. It is put back word for word if the conversation is compacted. ${HABITS} ${DEPTH}`,
+            );
+        },
+    );
+
+    test.prop([level(), fc.boolean()])(
+        'gives no figures, whatever the situation',
+        (reached, canResume) => {
+            const nudge = composeNudge(reached, { ...SITUATION, canResume });
+
+            expect(nudge).not.toMatch(/\d/);
         },
     );
 });

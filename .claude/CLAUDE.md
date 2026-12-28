@@ -41,6 +41,7 @@ All `$.state` access lives in `src/mod/state.ts`, because the validator needs ea
 
 ## Rules
 
+- Every design choice needs a row in `docs/evidence.md` with its source, its grade and its limits. When you add or change a threshold, a tool, a checkpoint field or nudge wording, look for studies on it first, including ones that argue against it, and open each source before quoting it.
 - Add or upgrade a package only with `bun add -d`. `bunfig.toml` pins exact versions and waits 14 days after a release.
 - `userConfig` defaults live in `.claude-plugin/plugin.json` and `src/core/settings.ts`. A spec fails when they differ.
 - Commit with Conventional Commits.

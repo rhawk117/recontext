@@ -6,7 +6,7 @@ import type { Message, ToolResult } from '../src/core/transcript.ts';
 import { calls, transcriptOf } from './support/arbitraries.ts';
 import type { Call } from './support/arbitraries.ts';
 
-const SHORTEST_CLEARED = 1000;
+const PLACEHOLDER = '[Read result cleared. Run it again if you need it.]';
 
 const keepRecent = fc.integer({ min: 1, max: 12 });
 
@@ -15,7 +15,7 @@ function resultsOf(messages: readonly Message[]): readonly ToolResult[] {
 }
 
 function isCleared(result: ToolResult): boolean {
-    return result.text.startsWith('[Read result cleared');
+    return result.text === PLACEHOLDER;
 }
 
 function tokensOf(made: readonly Call[]): number {
@@ -27,7 +27,7 @@ function tokensOf(made: readonly Call[]): number {
 
 describe('trimTranscript', { tags: ['core', 'property'] }, () => {
     test.prop([calls(), keepRecent])(
-        'clears exactly the old, long, successful results not asked to be kept',
+        'clears exactly the old, successful results not asked to be kept',
         (made, recent) => {
             const { messages } = trimTranscript(transcriptOf(made), {
                 keepRecent: recent,
@@ -36,7 +36,7 @@ describe('trimTranscript', { tags: ['core', 'property'] }, () => {
             const expected = made.map(
                 ({ path, length, isError }, index) =>
                     index < made.length - recent &&
-                    length >= SHORTEST_CLEARED &&
+                    length > PLACEHOLDER.length &&
                     !isError &&
                     path !== 'src/a.ts',
             );
@@ -111,7 +111,7 @@ describe('trimTranscript', { tags: ['core', 'unit'] }, () => {
             toolResults: [
                 {
                     tool_use_id: 'call-0',
-                    text: '[Read result cleared to save about 2k tokens. Run it again if you need it.]',
+                    text: PLACEHOLDER,
                     isError: false,
                 },
             ],
@@ -120,7 +120,7 @@ describe('trimTranscript', { tags: ['core', 'unit'] }, () => {
 
     test('clears one result of a parallel batch and leaves its neighbour', () => {
         const long = { path: 'src/b.ts', length: 1000, isError: false };
-        const uses = ['long', 'short'].map((id) => ({
+        const uses = ['long', 'failed'].map((id) => ({
             tool_use_id: id,
             tool: 'Grep',
             input: {},
@@ -138,9 +138,9 @@ describe('trimTranscript', { tags: ['core', 'unit'] }, () => {
                         isError: false,
                     },
                     {
-                        tool_use_id: 'short',
-                        text: 'y'.repeat(999),
-                        isError: false,
+                        tool_use_id: 'failed',
+                        text: 'y'.repeat(1000),
+                        isError: true,
                     },
                 ],
             },

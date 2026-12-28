@@ -1,12 +1,10 @@
 export interface Settings {
-    readonly noticePercent: number;
     readonly trimPercent: number;
     readonly compactPercent: number;
     readonly keepRecent: number;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-    noticePercent: 50,
     trimPercent: 70,
     compactPercent: 85,
     keepRecent: 10,
@@ -22,7 +20,6 @@ function readCount(value: unknown, fallback: number): number {
 
 function isRising(settings: Settings): boolean {
     return (
-        settings.noticePercent < settings.trimPercent &&
         settings.trimPercent < settings.compactPercent &&
         settings.compactPercent < FULL_PERCENT
     );
@@ -34,10 +31,6 @@ export function readSettings(
     const defaults = DEFAULT_SETTINGS;
     const keepRecent = readCount(options['keepRecent'], defaults.keepRecent);
     const requested = {
-        noticePercent: readCount(
-            options['noticePercent'],
-            defaults.noticePercent,
-        ),
         trimPercent: readCount(options['trimPercent'], defaults.trimPercent),
         compactPercent: readCount(
             options['compactPercent'],

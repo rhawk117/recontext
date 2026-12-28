@@ -6,12 +6,7 @@ import { composeNudge } from '../core/nudge';
 import type { Situation } from '../core/nudge';
 import type { Settings } from '../core/settings';
 import { planTrim, readFill, refreshLimit } from './gauge';
-import {
-    readCanResume,
-    readSavedCheckpoint,
-    replaceLevel,
-    writePending,
-} from './state';
+import { readCanResume, replaceLevel, writePending } from './state';
 
 async function describeSituation(
     $: EngineInterface,
@@ -19,12 +14,10 @@ async function describeSituation(
     settings: Settings,
 ): Promise<Situation> {
     const options = { keepRecent: settings.keepRecent, keep: [] };
-    const checkpoint = await readSavedCheckpoint($);
 
     return {
         fill,
         trim: await planTrim($, options),
-        hasCheckpoint: checkpoint !== null,
         canResume: await readCanResume($),
     };
 }

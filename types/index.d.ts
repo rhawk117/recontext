@@ -1,13 +1,14 @@
 declare module 'claude-code' {
     interface PluginState {
         recontext: {
-            announced: 'calm' | 'notice' | 'trim' | 'compact';
+            announced: 'calm' | 'trim' | 'compact';
             canResume: boolean;
             checkpoint: {
                 readonly goal: string;
+                readonly constraints: readonly string[];
                 readonly state: string;
+                readonly facts: readonly string[];
                 readonly next: string;
-                readonly keep: readonly string[];
             } | null;
             limit: number | null;
             pending:

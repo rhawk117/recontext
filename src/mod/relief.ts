@@ -15,17 +15,21 @@ import { readPending, readSavedCheckpoint, writePending } from './state';
 
 const PLUGIN = 'recontext';
 
-const COMPACT_INSTRUCTIONS =
-    "The agent's own checkpoint is restored word for word after this summary, so spend the summary on what a checkpoint leaves out: every request and correction from the user, the reasons behind decisions, exact error messages, and the files changed so far.";
+const SUMMARY_INSTRUCTIONS =
+    'Keep every limit, request and correction the user gave, in their own words. Keep the reasons behind decisions, exact error messages, and the exact change each unfinished edit still needs.';
+
+function addInstructions(given: string | null): string {
+    return given === null
+        ? SUMMARY_INSTRUCTIONS
+        : `${given}\n\n${SUMMARY_INSTRUCTIONS}`;
+}
 
 function describeError(error: unknown): string {
     return error instanceof Error ? error.message : String(error);
 }
 
 async function compact($: EngineInterface, next: string): Promise<string> {
-    const { skip } = await $.session.compact({
-        instructions: COMPACT_INSTRUCTIONS,
-    });
+    const { skip } = await $.session.compact();
 
     if (skip != null) {
         return resumeAfterFailure(skip, next);
@@ -122,7 +126,7 @@ export function registerRelief(on: On, settings: Settings): void {
     });
 
     on('session.compact', async ($, e, next) => {
-        if (e.agentId != null || e.trigger === 'precompute') {
+        if (e.agentId != null) {
             return next(e);
         }
 
@@ -135,9 +139,10 @@ export function registerRelief(on: On, settings: Settings): void {
             return { messages: trimTranscript(e.messages, options).messages };
         }
 
-        const compacted = await next(e);
+        const instructions = addInstructions(e.instructions ?? null);
+        const compacted = await next({ ...e, instructions });
 
-        if (compacted.skip == null) {
+        if (compacted.skip == null && e.trigger !== 'precompute') {
             await restoreCheckpoint($);
         }
 
