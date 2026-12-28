@@ -7,35 +7,37 @@ declare module 'claude-code' {
         readonly next: string;
     }
 
-    interface RecontextWords {
-        readonly said: ReadonlyArray<{
-            readonly at: number;
+    interface RecontextMessageLog {
+        readonly messages: ReadonlyArray<{
+            readonly sentAt: number;
             readonly text: string;
         }>;
-        readonly dropped: number;
+        readonly droppedCount: number;
     }
+
+    type RecontextAction =
+        | { readonly kind: 'trim'; readonly keep: readonly string[] }
+        | { readonly kind: 'compact' };
 
     interface PluginState {
         recontext: {
-            announced: 'calm' | 'trim' | 'compact';
+            actionState:
+                | { readonly status: 'none' }
+                | {
+                      readonly status: 'queued' | 'running';
+                      readonly action: RecontextAction;
+                  };
+            agentTasks: StateFamily<RecontextMessageLog>;
+            announcedLevel: 'calm' | 'trim' | 'compact';
             canResume: boolean;
-            checkpoint: {
+            clearedCalls: readonly string[];
+            compactionPoint: number | null;
+            hintedAt: number;
+            savedCheckpoint: {
                 readonly checkpoint: RecontextCheckpoint;
                 readonly isCurrent: boolean;
             } | null;
-            cleared: readonly string[];
-            hintedAt: number;
-            limit: number | null;
-            pending:
-                | {
-                      readonly kind: 'trim';
-                      readonly next: string;
-                      readonly keep: readonly string[];
-                  }
-                | { readonly kind: 'compact'; readonly next: string }
-                | null;
-            task: StateFamily<RecontextWords>;
-            words: RecontextWords;
+            userMessages: RecontextMessageLog;
         };
     }
 }
