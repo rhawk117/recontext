@@ -1,6 +1,6 @@
 # recontext
 
-A Claude Code mod that nudges Claude as its context window fills and gives it tools to do something about it. It also stops loading built-in tools you don't use, and ships a search agent and a workflow skill.
+A Claude Code mod that nudges Claude as its context window fills and gives it tools to do something about it. It also stops loading built-in tools you don't use, and ships a workflow skill.
 
 Claude gets one nudge per level, right behind a tool result. Each one opens with an order and its reason, then lists the steps in the order to do them.
 
@@ -19,10 +19,6 @@ Percentages count towards the point where Claude Code compacts by itself, not th
 - **`compact`** saves a checkpoint and compacts. Claude can call it at any size, and does best between separate pieces of work.
 
 `compact` runs once Claude has ended its turn and no background agent is working. Then Claude is resumed. If you send a message first or press Esc, or something else compacts the conversation, the queued compaction is dropped. Right after any compaction Claude can't start another one, until 20k new tokens have come in. If it ends its turn over that, recontext resumes it.
-
-## Claude's search agent
-
-**`recontext:finder`** finds code and answers with at most six paths and line ranges, so the files it reads stay out of the main conversation. It runs on Haiku. Claude is pointed to it once the context fills up, and can use it at any time. For a full explanation of how something works, Claude Code's own Explore agent says more.
 
 ## Tools you don't use
 
@@ -119,7 +115,7 @@ Set these up once on GitHub:
 
 - Set the repository variable `CODE_SCANNING` to `true` if the repository has code scanning. Without it, the zizmor and SARIF uploads are skipped.
 - Require the `✅ CI OK` check on `main`. If `main` is protected, let GitHub Actions bypass it, because the release pushes its version commit there.
-- For the first release, push the tag `v0.1.0` and run Release with `recover`.
+- For the first release, push the tag `v0.2.0` and run Release with `recover`.
 
 ## Updating Claude Code
 
