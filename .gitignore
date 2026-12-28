@@ -112,7 +112,8 @@ dist
 # TernJS port file
 .tern-port
 
-# Mutation reports and tool caches
+# Mutation reports, eval results and tool caches
+/evals/results/
 /reports/
 /.stryker-tmp/
 

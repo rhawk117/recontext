@@ -1,0 +1,46 @@
+---
+type: regex
+pattern: |-
+  ^gauge,reading\r?
+  gauge_01,77\.49\r?
+  gauge_02,79\.12\r?
+  gauge_03,70\.14\r?
+  gauge_04,79\.29\r?
+  gauge_05,64\.19\r?
+  gauge_06,50\.83\r?
+  gauge_07,17\.68\r?
+  gauge_08,84\.95\r?
+  gauge_09,80\.38\r?
+  gauge_10,88\.22\r?
+  gauge_11,95\.37\r?
+  gauge_12,65\.50\r?
+  gauge_13,60\.97\r?
+  gauge_14,45\.38\r?
+  gauge_15,58\.37\r?
+  gauge_16,10\.36\r?
+  gauge_17,40\.23\r?
+  gauge_18,97\.13\r?
+  gauge_19,93\.06\r?
+  gauge_20,63\.81\r?
+  gauge_21,66\.83\r?
+  gauge_22,52\.26\r?
+  gauge_23,14\.94\r?
+  gauge_24,30\.38\r?
+  gauge_25,29\.11\r?
+  gauge_26,89\.47\r?
+  gauge_27,78\.20\r?
+  gauge_28,81\.84\r?
+  gauge_29,10\.85\r?
+  gauge_30,91\.68\r?
+  gauge_31,94\.12\r?
+  gauge_32,12\.70\r?
+  gauge_33,71\.28\r?
+  gauge_34,41\.38\r?
+  gauge_35,49\.95\r?
+  gauge_36,67\.79\r?
+  gauge_37,42\.74\r?
+  gauge_38,39\.18\r?
+  gauge_39,62\.60\r?
+  gauge_40,76\.73\r?\s*$
+target: { source: file, path: readings.csv }
+---

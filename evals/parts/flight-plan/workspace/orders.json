@@ -1,0 +1,14 @@
+[
+    { "id": "o-1", "customer": "ana", "lines": [{ "price": 20, "qty": 1 }] },
+    { "id": "o-2", "customer": "ben", "lines": [{ "price": 19.99, "qty": 1 }] },
+    { "id": "o-3", "customer": "cem", "lines": [{ "price": 5, "qty": 3 }] },
+    { "id": "o-4", "customer": "dia", "lines": [{ "price": 0.1, "qty": 3 }] },
+    {
+        "id": "o-5",
+        "customer": "eva",
+        "lines": [
+            { "price": 2.5, "qty": 2 },
+            { "price": 1.15, "qty": 1 }
+        ]
+    }
+]

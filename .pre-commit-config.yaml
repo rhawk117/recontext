@@ -17,6 +17,7 @@ repos:
     - repo: builtin
       hooks:
           - id: end-of-file-fixer
+            exclude: \.patch$
             groups: [hygiene, format]
             priority: 0
 
@@ -26,6 +27,7 @@ repos:
             priority: 1
 
           - id: trailing-whitespace
+            exclude: \.patch$
             args: [--markdown-linebreak-ext=md]
             groups: [hygiene, format]
             priority: 2

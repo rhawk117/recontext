@@ -1,0 +1,113 @@
+{
+    "schema": {
+        "t": {
+            "a": "int",
+            "b": "varchar",
+            "c": "double"
+        },
+        "u": {
+            "a": "int",
+            "d": "int"
+        }
+    },
+    "tables": {
+        "t": [
+            {
+                "a": 1,
+                "b": "x",
+                "c": 10.0
+            },
+            {
+                "a": 2,
+                "b": null,
+                "c": 5.0
+            },
+            {
+                "a": 3,
+                "b": "y",
+                "c": null
+            },
+            {
+                "a": 3,
+                "b": "x",
+                "c": 7.5
+            }
+        ],
+        "u": [
+            {
+                "a": 1,
+                "d": 100
+            },
+            {
+                "a": 3,
+                "d": 300
+            },
+            {
+                "a": null,
+                "d": 0
+            },
+            {
+                "a": 4,
+                "d": 400
+            }
+        ]
+    },
+    "queries": {
+        "groups-01": "select a, b, sum(c) from t group by rollup(a, b) order by 1 nulls last, 2 nulls last, 3 nulls last",
+        "groups-02": "select a, b, sum(c) from t group by a, rollup(b) order by 1, 2 nulls last, 3 nulls last",
+        "groups-03": "select a, b, sum(c) from t group by cube(a, b) order by 1 nulls last, 2 nulls last, 3 nulls last",
+        "groups-04": "select a, b, sum(c) from t group by grouping sets ((a, b), a, ()) order by 1 nulls last, 2 nulls last, 3 nulls last",
+        "groups-05": "select a, b, count(*) from t group by grouping sets (rollup(a), (b)) order by 1 nulls last, 2 nulls last, 3",
+        "groups-06": "select a + 1 as k, sum(c) from t group by rollup(a + 1) order by k nulls last",
+        "groups-07": "select a, b, c, count(*) from t group by rollup((a, b), c) order by 1 nulls last, 2 nulls last, 3 nulls last, 4",
+        "groups-08": "select a, b, count(*) from t group by rollup(a), rollup(b) order by 1 nulls last, 2 nulls last, 3",
+        "groups-09": "select a, sum(c) from t where a > 100 group by rollup(a)",
+        "groups-10": "select a, sum(c) from t where a > 100 group by a",
+        "groups-11": "select a, count(*) from t where a > 100 group by grouping sets ((a), ())",
+        "groups-12": "select a, sum(c) as s from t group by rollup(a) having sum(c) > 6 order by s, a nulls last",
+        "groups-13": "select a, count(*) filter (where b = 'x') as n from t group by rollup(a) order by a nulls last",
+        "groups-14": "select t.a, sum(t.c + u.d) as s from t join u on t.a >= u.a group by rollup(t.a) order by t.a nulls last",
+        "groups-15": "select a * 10 as k, count(*) as n from t group by rollup(a) order by n, k",
+        "groups-16": "select a, a, count(*) from t group by grouping sets ((a, a), ()) order by 1 nulls last, 3",
+        "groups-17": "select count(*) from t group by ()",
+        "groups-18": "select a, count(distinct b) from t group by cube(a) order by a nulls last",
+        "groups-19": "select sum(c) from t group by rollup(a) order by 1 nulls last limit 2",
+        "groups-20": "select b, count(*) from t group by rollup(b) order by 2, 1 nulls last",
+        "groups-21": "select a, count(*) from t group by a, a order by a",
+        "groups-22": "select a, count(*) as n from t group by grouping sets (a, a) order by a, n",
+        "groups-23": "select t.a as ta, u.a as ua, count(*) as n from t join u on t.a >= u.a group by rollup(t.a, u.a) order by 1 nulls last, 2 nulls last, 3",
+        "totals-01": "select t.a, sum(t.c + 1) as s from t left join u on t.a = u.a group by t.a order by 1",
+        "totals-02": "select t.a, count(u.d + 1) as s from t left join u on t.a = u.a group by t.a order by 1",
+        "totals-03": "select u.a, sum(t.c * 2) as s from t join u on t.a <= u.a group by u.a order by 1",
+        "totals-04": "select t.a, count(*) from t join u on t.a > u.a group by t.a order by t.a",
+        "totals-05": "select t.a, sum(t.c + u.d) as s from t join u on t.a > u.a group by t.a order by t.a",
+        "totals-06": "select t1.b, count(t2.a + 0) as n from t as t1 left join t as t2 on t1.a < t2.a group by t1.b order by 1 nulls last",
+        "totals-07": "select t.a, u.a as ua, max(t.c * u.d) as m from t join u on t.a = u.a group by t.a, u.a order by 1",
+        "totals-08": "select u.d, sum(t.c + 1) as s, count(*) as n from t right join u on t.a = u.a group by u.d order by u.d",
+        "totals-09": "select t.b, sum(v.d - t.a) as s from t join u on t.a = u.a join u as v on v.a >= u.a group by t.b order by t.b",
+        "totals-10": "select t.a, sum(t.c) as s from t left join u on t.a = u.a group by t.a order by 1",
+        "totals-11": "select a, sum(c + 1) as s from t group by a order by a",
+        "filter-01": "select count(*) filter (where c > 6) from t",
+        "filter-02": "select a, count(*) filter (where c > 6) as n, count(*) as m from t group by a order by a",
+        "filter-03": "select a, sum(c) filter (where b = 'x') as s from t group by a order by a",
+        "filter-04": "select a, sum(c * 2) filter (where b = 'x' or c is null) as s from t group by a order by a",
+        "filter-05": "select count(distinct b) filter (where a >= 2) from t",
+        "filter-06": "select sum(c) filter (where a > 100) from t",
+        "filter-07": "select count(*) filter (where a > 100) from t",
+        "filter-08": "select a from t group by a having count(*) filter (where c > 6) > 0 order by a",
+        "filter-09": "select a, sum(c) from t group by a order by count(*) filter (where b = 'x') desc, a",
+        "filter-10": "select sum(c) filter (where a = 3) - sum(c) filter (where a = 1) as d from t",
+        "filter-11": "select t.a, sum(u.d) filter (where t.b = 'x') as s from t join u on t.a = u.a group by t.a order by t.a",
+        "filter-12": "select max(c) filter (where a in (select a from u where d > 50)) from t",
+        "filter-13": "select avg(c) filter (where not (b = 'x')) from t",
+        "filter-14": "select min(b) filter (where c is not null), max(b) filter (where c < 9) from t",
+        "filter-15": "select a, count(c) filter (where true) as n from t group by a order by a",
+        "filter-16": "select b is null as k, sum(a) filter (where a < 3) as s from t group by b is null order by k",
+        "filter-17": "select sum(a) filter (where c > 6) + 1 as p from t",
+        "filter-18": "select count(*) filter (where c > 6 and t.a > 0) from t where a > 1",
+        "filter-19": "select count(distinct (a, b)) filter (where c > 6) from t",
+        "filter-20": "select sum(case when a > 1 then c end) filter (where c < 100) from t",
+        "filter-21": "select array_agg(c) filter (where a >= 2) as l from t",
+        "filter-22": "select a, avg(c + 1) filter (where b is not null) as m from t group by a order by a"
+    }
+}
