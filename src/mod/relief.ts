@@ -1,5 +1,6 @@
 import type { EngineInterface, On } from 'claude-code';
 
+import { describeCompaction, describeTrim, fingerprint } from '../core/ledger';
 import {
     resumeAfterCompact,
     resumeAfterFailure,
@@ -12,7 +13,9 @@ import { trimTranscript } from '../core/transcript';
 import type { Message, TrimOptions } from '../core/transcript';
 import { findMissing } from '../core/words';
 import { planTrim } from './gauge';
+import { addToLedger } from './ledger';
 import {
+    addCleared,
     readPending,
     readSavedCheckpoint,
     readWords,
@@ -58,6 +61,11 @@ async function trim(
         return resumeAfterFailure(skip, next);
     }
 
+    await addCleared(
+        $,
+        plan.cleared.map((call) => fingerprint(call)),
+    );
+    await addToLedger($, describeTrim(plan));
     $.ui.toast('context trimmed');
 
     return resumeAfterTrim(plan, next);
@@ -103,15 +111,17 @@ async function runPending(
 async function restore(
     $: EngineInterface,
     messages: readonly Message[],
+    agentId: string | null,
 ): Promise<void> {
-    const words = await readWords($);
+    const words = await readWords($, agentId);
     const text = renderSaved({
-        checkpoint: await readSavedCheckpoint($),
+        checkpoint: agentId === null ? await readSavedCheckpoint($) : null,
         words: findMissing(words, messages),
     });
 
     await $.session.append({
         message: { type: 'user', content: [{ type: 'text', text }] },
+        ...(agentId === null ? {} : { agentId }),
     });
 }
 
@@ -133,13 +143,14 @@ export function registerRelief(on: On, settings: Settings): void {
     });
 
     on('session.compact', async ($, e, next) => {
-        if (e.agentId != null) {
-            return next(e);
-        }
-
+        const agentId = e.agentId ?? null;
         const action = await readPending($);
 
-        if (next.origin.plugin === PLUGIN && action?.kind === 'trim') {
+        if (
+            agentId === null &&
+            next.origin.plugin === PLUGIN &&
+            action?.kind === 'trim'
+        ) {
             const { keepRecent } = settings;
             const options = { keepRecent, keep: action.keep };
 
@@ -150,7 +161,11 @@ export function registerRelief(on: On, settings: Settings): void {
         const compacted = await next({ ...e, instructions });
 
         if (compacted.skip == null && e.trigger !== 'precompute') {
-            await restore($, compacted.messages);
+            await restore($, compacted.messages, agentId);
+
+            if (agentId === null) {
+                await addToLedger($, describeCompaction(e.trigger));
+            }
         }
 
         return compacted;

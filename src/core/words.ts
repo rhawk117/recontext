@@ -1,15 +1,31 @@
 import type { Message } from './transcript';
 
+export interface Said {
+    readonly at: number;
+    readonly text: string;
+}
+
 export interface Words {
-    readonly texts: readonly string[];
+    readonly said: readonly Said[];
     readonly dropped: number;
 }
 
-export const NO_WORDS: Words = { texts: [], dropped: 0 };
+export const NO_WORDS: Words = { said: [], dropped: 0 };
 
 const MOST_CHARACTERS = 40_000;
 const LONGEST_END = 2000;
 const LONGEST_MESSAGE = LONGEST_END + LONGEST_END;
+const MINUTES_LENGTH = 'YYYY-MM-DDTHH:MM'.length;
+
+const USER_ORIGINS: ReadonlySet<string> = new Set([
+    'composer',
+    'bridge',
+    'sdk',
+]);
+
+export function isFromUser(origin: string): boolean {
+    return USER_ORIGINS.has(origin);
+}
 
 function shorten(text: string): string {
     const extra = text.length - LONGEST_MESSAGE;
@@ -24,38 +40,41 @@ function shorten(text: string): string {
     return `${start}\n[${extra} characters left out]\n${end}`;
 }
 
-function countCharacters(texts: readonly string[]): number {
-    return texts.reduce((total, text) => total + text.length, 0);
+function countCharacters(said: readonly Said[]): number {
+    return said.reduce((total, { text }) => total + text.length, 0);
 }
 
-export function addWords(words: Words, said: string): Words {
-    const text = said.trim();
+export function addWords(words: Words, { at, text }: Said): Words {
+    const trimmed = text.trim();
 
-    if (text === '') {
+    if (trimmed === '') {
         return words;
     }
 
-    const texts = [...words.texts, shorten(text)];
-    const dropped = texts.findIndex(
-        (_, index) => countCharacters(texts.slice(index)) <= MOST_CHARACTERS,
+    const said = [...words.said, { at, text: shorten(trimmed) }];
+    const dropped = said.findIndex(
+        (_, index) => countCharacters(said.slice(index)) <= MOST_CHARACTERS,
     );
 
-    return { texts: texts.slice(dropped), dropped: words.dropped + dropped };
+    return { said: said.slice(dropped), dropped: words.dropped + dropped };
 }
 
 export function findMissing(words: Words, messages: readonly Message[]): Words {
-    const texts = words.texts.filter(
-        (text) => !messages.some((message) => message.text.includes(text)),
+    const said = words.said.filter(
+        ({ text }) => !messages.some((message) => message.text.includes(text)),
     );
 
-    return { texts, dropped: words.dropped };
+    return { said, dropped: words.dropped };
 }
 
-export function renderWords({ texts, dropped }: Words): string {
-    const title =
-        'What the user said before the compaction, in their own words, oldest first. Where two conflict, follow the later one.';
-    const gap = dropped === 0 ? [] : [`[${dropped} older messages left out]`];
-    const messages = texts.map((text) => `<message>\n${text}\n</message>`);
+function renderSaid({ at, text }: Said): string {
+    const sent = new Date(at).toISOString().slice(0, MINUTES_LENGTH);
 
-    return texts.length === 0 ? '' : [title, ...gap, ...messages].join('\n');
+    return `<message sent="${sent}Z">\n${text}\n</message>`;
+}
+
+export function renderWords({ said, dropped }: Words): string {
+    const gap = dropped === 0 ? [] : [`[${dropped} older messages left out]`];
+
+    return [...gap, ...said.map((one) => renderSaid(one))].join('\n');
 }

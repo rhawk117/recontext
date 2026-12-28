@@ -1,12 +1,18 @@
-import type { EngineInterface, On } from 'claude-code';
+import type { EngineInterface, PromptSubmitInput } from 'claude-code';
 
 import { isHigher, levelOf } from '../core/fill';
 import type { Fill } from '../core/fill';
-import { composeNudge } from '../core/nudge';
+import { composeNudge, isHintDue, NEW_WORK } from '../core/nudge';
 import type { Situation } from '../core/nudge';
 import type { Settings } from '../core/settings';
-import { planTrim, readFill, refreshLimit } from './gauge';
-import { readCanResume, replaceLevel, writePending } from './state';
+import { isFromUser } from '../core/words';
+import { planTrim, readFill } from './gauge';
+import {
+    readCanResume,
+    readHintedAt,
+    replaceLevel,
+    writeHintedAt,
+} from './state';
 
 async function describeSituation(
     $: EngineInterface,
@@ -22,7 +28,7 @@ async function describeSituation(
     };
 }
 
-async function findNudge(
+export async function findNudge(
     $: EngineInterface,
     settings: Settings,
 ): Promise<string | null> {
@@ -44,27 +50,26 @@ async function findNudge(
     return composeNudge(level, situation);
 }
 
-export function registerNudge(on: On, settings: Settings): void {
-    on('turn.start', async ($, e, next) => {
-        if (e.agentId == null) {
-            await writePending($, null);
-            await refreshLimit($);
-        }
+export async function findHint(
+    $: EngineInterface,
+    prompt: PromptSubmitInput,
+): Promise<string | null> {
+    const isNewTurn =
+        isFromUser(prompt.origin.kind) &&
+        prompt.command == null &&
+        prompt.turnId == null;
 
-        return next(e);
-    });
+    if (!isNewTurn || !(await readCanResume($))) {
+        return null;
+    }
 
-    on('tool.call', async ($, e, next) => {
-        const answer = await next(e);
+    const fill = await readFill($);
 
-        if (e.agentId != null || answer.deny != null) {
-            return answer;
-        }
+    if (fill === null || !isHintDue(fill.tokens, await readHintedAt($))) {
+        return null;
+    }
 
-        const nudge = await findNudge($, settings);
+    await writeHintedAt($, fill.tokens);
 
-        return nudge === null
-            ? answer
-            : { ...answer, context: [...(answer.context ?? []), nudge] };
-    }).catch((_api, e, next) => next(e));
+    return NEW_WORK;
 }

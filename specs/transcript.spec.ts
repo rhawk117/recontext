@@ -57,22 +57,24 @@ describe('trimTranscript', { tags: ['core', 'property'] }, () => {
                 keep: [],
             });
             const results = resultsOf(trim.messages);
-            const cleared = made.filter((_, index) => {
-                const result = results[index];
-
-                return result != null && isCleared(result);
-            });
+            const isClearedAt = results.map((result) => isCleared(result));
+            const cleared = made.filter(
+                (_, index) => isClearedAt[index] === true,
+            );
+            const ids = results
+                .filter((result) => isCleared(result))
+                .map((result) => result.tool_use_id);
             const changed = trim.messages.filter(
                 (message, index) => message !== before[index],
             );
 
             expect({
-                results: trim.results,
+                cleared: trim.cleared.map((use) => use.tool_use_id),
                 tokens: trim.tokens,
                 changed: changed.length,
                 length: trim.messages.length,
             }).toEqual({
-                results: cleared.length,
+                cleared: ids,
                 tokens: tokensOf(cleared),
                 changed: cleared.length,
                 length: before.length,
@@ -89,7 +91,7 @@ describe('trimTranscript', { tags: ['core', 'property'] }, () => {
 
             expect(second).toEqual({
                 messages: first.messages,
-                results: 0,
+                cleared: [],
                 tokens: 0,
             });
         },
@@ -160,7 +162,7 @@ describe('trimTranscript', { tags: ['core', 'unit'] }, () => {
         const orphaned = transcriptOf([call, call]).slice(1);
 
         expect(
-            trimTranscript(orphaned, { keepRecent: 1, keep: [] }).results,
-        ).toBe(0);
+            trimTranscript(orphaned, { keepRecent: 1, keep: [] }).cleared,
+        ).toEqual([]);
     });
 });

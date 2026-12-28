@@ -1,17 +1,18 @@
 import { fc, test } from '@fast-check/vitest';
 import { describe, expect } from 'vitest';
 
-import { composeNudge } from '../src/core/nudge.ts';
+import { composeNudge, isHintDue, NEW_WORK } from '../src/core/nudge.ts';
+import { usesOf } from './support/arbitraries.ts';
 
 const SITUATION = {
     fill: { tokens: 260_000, limit: 367_000 },
-    trim: { messages: [], results: 42, tokens: 120_000 },
+    trim: { messages: [], cleared: usesOf(42), tokens: 120_000 },
     canResume: true,
 };
 
 const LITTLE_TO_CLEAR = {
     ...SITUATION,
-    trim: { messages: [], results: 1, tokens: 1000 },
+    trim: { messages: [], cleared: usesOf(1), tokens: 1000 },
 };
 
 const HABITS =
@@ -22,7 +23,7 @@ const DEPTH =
 
 const COMPACT = `When the current step and its checks are done, call mcp__recontext__compact with a checkpoint. It compacts the conversation, puts your checkpoint back word for word and resumes you straight after. ${DEPTH}`;
 
-const CHECKPOINT = `When the current step is done, save a checkpoint with mcp__recontext__checkpoint. It is put back word for word if the conversation is compacted. ${HABITS} ${DEPTH}`;
+const CHECKPOINT = `When the current step is done, save a checkpoint with mcp__recontext__checkpoint. Its constraints and facts are put back word for word if the conversation is compacted. ${HABITS} ${DEPTH}`;
 
 function level(): fc.Arbitrary<'trim' | 'compact'> {
     return fc.constantFrom('trim', 'compact');
@@ -42,6 +43,34 @@ describe('composeNudge', { tags: ['core', 'unit'] }, () => {
     test('suggests compacting at the last level', () => {
         expect(composeNudge('compact', SITUATION)).toBe(COMPACT);
     });
+
+    test('leaves the choice to Claude when new work may start', () => {
+        expect(NEW_WORK).toBe(
+            'If this request starts separate work, first call mcp__recontext__compact with this request as the goal. If it builds on the work so far, carry on.',
+        );
+    });
+
+    const hintCases = [
+        {
+            name: 'below the smallest size',
+            tokens: 71_999,
+            last: 0,
+            due: false,
+        },
+        { name: 'at the smallest size', tokens: 72_000, last: 0, due: true },
+        { name: 'soon after a hint', tokens: 91_999, last: 72_000, due: false },
+        { name: 'a while after one', tokens: 92_000, last: 72_000, due: true },
+        { name: 'after a compaction', tokens: 80_000, last: 90_000, due: true },
+        { name: 'no growth', tokens: 90_000, last: 90_000, due: false },
+        { name: 'just compacted', tokens: 20_000, last: 90_000, due: false },
+    ];
+
+    test.each(hintCases)(
+        'hints at new work: $name',
+        ({ tokens, last, due }) => {
+            expect(isHintDue(tokens, last)).toBe(due);
+        },
+    );
 });
 
 describe('composeNudge', { tags: ['core', 'property'] }, () => {

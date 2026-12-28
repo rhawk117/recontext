@@ -15,17 +15,31 @@ Percentages count towards the point where Claude Code compacts by itself, not th
 
 - **`checkpoint`** saves the goal, your constraints, the state, the facts a summary would lose and the next step. The latest one goes back into the conversation word for word after any compaction, including automatic ones and `/compact`.
 - **`trim`** clears old tool results without a model call. The last 10 messages with results, every error, all messages and anything Claude names stay.
-- **`compact`** saves a checkpoint and compacts. It refuses below the second level, because compacting early costs more and can lower success.
+- **`compact`** saves a checkpoint and compacts. Claude can call it at any size, and does best between separate pieces of work.
 
 `trim` and `compact` run when Claude ends its turn, and then Claude is resumed with its own next step. `trim` refuses below the first level. If you send a message first or press Esc, the queued action is dropped.
 
-## Your messages survive compaction
+## New work
 
-The mod saves what you type and puts it back word for word after every compaction, including automatic ones and `/compact`. Messages the compaction already kept are not repeated. Slash commands, and messages from other agents and plugins, are not saved.
+When you send a new request and the context holds at least 72k tokens, Claude is asked whether it starts separate work. If so, it compacts first. The question comes back at most once per 20k new tokens.
 
-A message over 4,000 characters keeps its first and last 2,000. Past 40,000 characters in total, the oldest messages go first. Both cuts are marked. Answers you pick in a question dialog are tool results, so they are not saved.
+## What you said survives compaction
 
-Claude is also told that old tool output is gone and should be checked again. Every compaction gets an instruction to keep your limits and corrections in your own words.
+After every compaction, including automatic ones and `/compact`, Claude gets these back word for word, each with the time you sent it:
+
+- What you typed, including the text after a slash command
+- What you picked or wrote in a question dialog
+- Your reason when you refuse a tool call
+
+Messages the compaction already kept are not repeated. A subagent gets its own instructions back in the same way.
+
+A message over 4,000 characters keeps its first and last 2,000. Past 40,000 characters in total, the oldest messages go first. Both cuts are marked. Messages from other agents, plugins and schedules are not saved.
+
+Claude's latest checkpoint comes back too. If Claude worked on after saving it, only its constraints and facts do, because the rest is out of date.
+
+## Is it working?
+
+`/recontext` shows how often it trimmed and compacted across all your sessions, and how many cleared results Claude had to fetch again. If that share is high, raise `keepRecent`. Only counts are stored.
 
 ## Headless runs
 

@@ -24,7 +24,7 @@ export interface TrimOptions {
 
 export interface Trim {
     readonly messages: readonly Message[];
-    readonly results: number;
+    readonly cleared: readonly ToolUse[];
     readonly tokens: number;
 }
 
@@ -114,12 +114,13 @@ export function trimTranscript(
     const cleared = [...old]
         .flatMap((message) => resultsOf(message))
         .filter((result) => findReplacement(result, rule) !== null);
+    const clearedIds = new Set(cleared.map((result) => result.tool_use_id));
 
     return {
         messages: messages.map((message) =>
             old.has(message) ? clearMessage(message, rule) : message,
         ),
-        results: cleared.length,
+        cleared: uses.filter((use) => clearedIds.has(use.tool_use_id)),
         tokens: cleared.reduce(
             (total, result) => total + estimateTokens(result.text),
             0,

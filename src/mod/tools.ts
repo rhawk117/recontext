@@ -1,10 +1,11 @@
 import type { EngineInterface, On } from 'claude-code';
 
 import { readCheckpoint, readText, readTexts } from '../core/checkpoint';
-import { findCompactProblem, findTrimProblem, QUEUED } from '../core/requests';
+import { findTrimProblem, QUEUED } from '../core/requests';
 import type { PendingAction } from '../core/requests';
 import type { Settings } from '../core/settings';
 import { planTrim, readFill } from './gauge';
+import { registerCommand } from './ledger';
 import { writeCanResume, writeCheckpoint, writePending } from './state';
 
 type ToolInput = Readonly<Record<string, unknown>>;
@@ -74,7 +75,7 @@ async function registerCheckpoint($: EngineInterface): Promise<void> {
     await $.tool.register({
         name: 'checkpoint',
         description:
-            "Save your working state outside the context window. The latest checkpoint is put back word for word after any compaction, beside the user's own messages. Each one replaces the last.",
+            "Save your working state outside the context window. After any compaction the latest one is put back word for word, beside the user's own messages. If you worked on after saving it, only its constraints and facts are put back. Each one replaces the last.",
         inputSchema: CHECKPOINT_SCHEMA,
         isDeferred: false,
     });
@@ -91,7 +92,7 @@ async function registerRoomTools($: EngineInterface): Promise<void> {
     await $.tool.register({
         name: 'compact',
         description:
-            "Save a checkpoint and compact the conversation at a moment you choose. Runs when your turn ends, then resumes you with the checkpoint and the user's own messages put back.",
+            "Save a checkpoint and compact the conversation at a moment you choose. The best moment is between separate pieces of work, because each compaction rewrites the prompt cache. Runs when your turn ends, then resumes you with the checkpoint and the user's own messages put back.",
         inputSchema: CHECKPOINT_SCHEMA,
         isDeferred: false,
     });
@@ -143,7 +144,6 @@ async function runTrim(
 async function runCompact(
     $: EngineInterface,
     input: ToolInput,
-    settings: Settings,
 ): Promise<string> {
     const checkpoint = readCheckpoint(input);
 
@@ -153,16 +153,14 @@ async function runCompact(
 
     await writeCheckpoint($, checkpoint);
 
-    const fill = await readFill($);
-    const problem = findCompactProblem(fill, settings);
-
-    return problem ?? queue($, { kind: 'compact', next: checkpoint.next });
+    return queue($, { kind: 'compact', next: checkpoint.next });
 }
 
 export function registerTools(on: On, settings: Settings): void {
     on('session.start', async ($, e, next) => {
         await writeCanResume($, e.isInteractive);
         await registerCheckpoint($);
+        await registerCommand($);
 
         if (e.isInteractive) {
             await registerRoomTools($);
@@ -182,8 +180,6 @@ export function registerTools(on: On, settings: Settings): void {
     ).catch(() => FAILED);
 
     on('tool.call', { tool: 'mcp__recontext__compact' }, async ($, e) =>
-        e.agentId == null
-            ? { result: await runCompact($, e, settings) }
-            : MAIN_ONLY,
+        e.agentId == null ? { result: await runCompact($, e) } : MAIN_ONLY,
     ).catch(() => FAILED);
 }

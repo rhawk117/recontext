@@ -2,7 +2,6 @@ import { test } from '@fast-check/vitest';
 import { describe, expect } from 'vitest';
 
 import {
-    findCompactProblem,
     findTrimProblem,
     isWorthTrimming,
     resumeAfterCompact,
@@ -10,37 +9,21 @@ import {
     resumeAfterTrim,
 } from '../src/core/requests.ts';
 import { DEFAULT_SETTINGS } from '../src/core/settings.ts';
+import { usesOf } from './support/arbitraries.ts';
 
 const ROOMY = { tokens: 100_000, limit: 367_000 };
 const FILLING = { tokens: 270_000, limit: 367_000 };
 
 const NEARLY_FULL = { tokens: 320_000, limit: 367_000 };
 
-const LARGE = { messages: [], results: 42, tokens: 120_000 };
-const SMALL = { messages: [], results: 3, tokens: 50_000 };
-const NOTHING = { messages: [], results: 0, tokens: 0 };
+const LARGE = { messages: [], cleared: usesOf(42), tokens: 120_000 };
+const SMALL = { messages: [], cleared: usesOf(3), tokens: 50_000 };
+const NOTHING = { messages: [], cleared: usesOf(0), tokens: 0 };
 
 const PLENTY =
     'Nothing was queued, because there is plenty of room. Carry on with the task.';
 
-const EARLY =
-    'Your checkpoint is saved. The compaction was not queued, because there is still room and compacting this early costs more than it saves. Carry on with the task.';
-
 describe('requests', { tags: ['core', 'unit'] }, () => {
-    const compactCases = [
-        { name: 'an unknown size', fill: null, problem: EARLY },
-        { name: 'plenty of room', fill: ROOMY, problem: EARLY },
-        { name: 'a filling window', fill: FILLING, problem: EARLY },
-        { name: 'a nearly full one', fill: NEARLY_FULL, problem: null },
-    ];
-
-    test.each(compactCases)(
-        'answers a compact request for $name',
-        ({ fill, problem }) => {
-            expect(findCompactProblem(fill, DEFAULT_SETTINGS)).toBe(problem);
-        },
-    );
-
     const trimCases = [
         {
             name: 'an unknown size',

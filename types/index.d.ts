@@ -1,15 +1,30 @@
 declare module 'claude-code' {
+    interface RecontextCheckpoint {
+        readonly goal: string;
+        readonly constraints: readonly string[];
+        readonly state: string;
+        readonly facts: readonly string[];
+        readonly next: string;
+    }
+
+    interface RecontextWords {
+        readonly said: ReadonlyArray<{
+            readonly at: number;
+            readonly text: string;
+        }>;
+        readonly dropped: number;
+    }
+
     interface PluginState {
         recontext: {
             announced: 'calm' | 'trim' | 'compact';
             canResume: boolean;
             checkpoint: {
-                readonly goal: string;
-                readonly constraints: readonly string[];
-                readonly state: string;
-                readonly facts: readonly string[];
-                readonly next: string;
+                readonly checkpoint: RecontextCheckpoint;
+                readonly isCurrent: boolean;
             } | null;
+            cleared: readonly string[];
+            hintedAt: number;
             limit: number | null;
             pending:
                 | {
@@ -19,10 +34,8 @@ declare module 'claude-code' {
                   }
                 | { readonly kind: 'compact'; readonly next: string }
                 | null;
-            words: {
-                readonly texts: readonly string[];
-                readonly dropped: number;
-            };
+            task: StateFamily<RecontextWords>;
+            words: RecontextWords;
         };
     }
 }
