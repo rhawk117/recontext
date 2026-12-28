@@ -19,6 +19,12 @@ Percentages count towards the point where Claude Code compacts by itself, not th
 
 `trim` and `compact` run when Claude ends its turn, and then Claude is resumed with its own next step. `trim` refuses below the first level. If you send a message first or press Esc, the queued action is dropped.
 
+## Claude's search agent
+
+**`recontext:finder`** finds code and answers with at most six paths and line ranges, so the files it reads stay out of the main conversation. It runs on Haiku. Claude is pointed to it once the context fills up, and can use it at any time. For a full explanation of how something works, Claude Code's own Explore agent says more.
+
+There are no skills. The ones we tried did no better than Claude without them, and [docs/evidence.md](docs/evidence.md) has the results.
+
 ## New work
 
 When you send a new request and the context holds at least 72k tokens, Claude is asked whether it starts separate work. If so, it compacts first. The question comes back at most once per 20k new tokens.
