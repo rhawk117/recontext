@@ -1,0 +1,4 @@
+{
+    "description": "Registers the recontext hooks module.",
+    "modules": ["../src/index.ts"]
+}

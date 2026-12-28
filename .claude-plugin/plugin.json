@@ -1,0 +1,19 @@
+{
+    "name": "recontext",
+    "version": "0.1.0",
+    "description": "A light-weight Claude Code plugin for managing model context.",
+    "author": {
+        "name": "rhawk117"
+    },
+    "license": "Apache-2.0",
+    "types": "./types/index.d.ts",
+    "userConfig": {
+        "minimumCalls": {
+            "type": "number",
+            "title": "Minimum calls",
+            "description": "Fewest tool calls in a turn before the toast appears.",
+            "default": 5,
+            "min": 1
+        }
+    }
+}
