@@ -6,6 +6,11 @@ export interface Checkpoint {
     readonly next: string;
 }
 
+export interface SavedCheckpoint {
+    readonly checkpoint: Checkpoint;
+    readonly isCurrent: boolean;
+}
+
 export function readText(value: unknown): string | null {
     if (typeof value !== 'string') {
         return null;
@@ -50,12 +55,26 @@ function renderList(title: string, items: readonly string[]): string[] {
     return items.length === 0 ? [] : [`${title}\n${lines.join('\n')}`];
 }
 
+function renderConstraints(checkpoint: Checkpoint): string[] {
+    return renderList(
+        'The user asked you to stick to this:',
+        checkpoint.constraints,
+    );
+}
+
+export function renderNotes(checkpoint: Checkpoint): string {
+    return [
+        ...renderConstraints(checkpoint),
+        ...renderList('Facts:', checkpoint.facts),
+    ].join('\n\n');
+}
+
 export function renderCheckpoint(checkpoint: Checkpoint): string {
-    const { goal, constraints, state, facts, next } = checkpoint;
+    const { goal, state, facts, next } = checkpoint;
 
     return [
         `Goal: ${goal}`,
-        ...renderList('The user asked you to stick to this:', constraints),
+        ...renderConstraints(checkpoint),
         `State: ${state}`,
         ...renderList('Facts:', facts),
         `Next: ${next}`,
