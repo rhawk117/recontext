@@ -1,0 +1,17 @@
+{
+    "config": {
+        "extends": "markdownlint/style/prettier",
+        "no-inline-html": false,
+        "first-line-heading": false,
+        "no-duplicate-heading": { "siblings_only": true },
+    },
+    "ignores": [
+        "node_modules/**",
+        ".claude/!(CLAUDE.md|rules)/**",
+        ".claude/!(CLAUDE.md|rules)",
+        ".claude-plugin/types/**",
+        ".cache/**",
+        "coverage/**",
+        "reports/**",
+    ],
+}

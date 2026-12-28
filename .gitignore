@@ -111,3 +111,43 @@ dist
 
 # TernJS port file
 .tern-port
+
+# Mutation reports and tool caches
+/reports/
+/.stryker-tmp/
+
+# Every dotenv file except the example
+.env.*
+!.env.example
+
+# OS and editor files
+.DS_Store
+.idea/
+.vscode/
+
+# Declarations Claude Code writes when it loads the mod
+/.claude-plugin/types/
+
+# Reference archives
+/.ref/
+
+# Local machine and Claude Code files
+/.bash_profile
+/.bashrc
+/.profile
+/.zprofile
+/.zshrc
+/.gitconfig
+/.gitmodules
+/.mcp.json
+/.ripgreprc
+/.claude/settings.local.json
+/.claude/agents
+/.claude/commands
+/.claude/launch.json
+/.claude/loop.md
+/.claude/output-styles
+/.claude/routines
+/.claude/scheduled_tasks.json
+/.claude/skills
+/.claude/workflows
