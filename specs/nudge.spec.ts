@@ -22,6 +22,8 @@ const DEPTH =
 
 const COMPACT = `When the current step and its checks are done, call mcp__recontext__compact with a checkpoint. It compacts the conversation, puts your checkpoint back word for word and resumes you straight after. ${DEPTH}`;
 
+const CHECKPOINT = `When the current step is done, save a checkpoint with mcp__recontext__checkpoint. It is put back word for word if the conversation is compacted. ${HABITS} ${DEPTH}`;
+
 function level(): fc.Arbitrary<'trim' | 'compact'> {
     return fc.constantFrom('trim', 'compact');
 }
@@ -33,8 +35,8 @@ describe('composeNudge', { tags: ['core', 'unit'] }, () => {
         );
     });
 
-    test('suggests compacting when a trim would free too little', () => {
-        expect(composeNudge('trim', LITTLE_TO_CLEAR)).toBe(COMPACT);
+    test('suggests only a checkpoint when a trim would free too little', () => {
+        expect(composeNudge('trim', LITTLE_TO_CLEAR)).toBe(CHECKPOINT);
     });
 
     test('suggests compacting at the last level', () => {
@@ -51,9 +53,7 @@ describe('composeNudge', { tags: ['core', 'property'] }, () => {
                 canResume: false,
             });
 
-            expect(nudge).toBe(
-                `When the current step is done, save a checkpoint with mcp__recontext__checkpoint. It is put back word for word if the conversation is compacted. ${HABITS} ${DEPTH}`,
-            );
+            expect(nudge).toBe(CHECKPOINT);
         },
     );
 

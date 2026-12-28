@@ -14,6 +14,8 @@ import { DEFAULT_SETTINGS } from '../src/core/settings.ts';
 const ROOMY = { tokens: 100_000, limit: 367_000 };
 const FILLING = { tokens: 270_000, limit: 367_000 };
 
+const NEARLY_FULL = { tokens: 320_000, limit: 367_000 };
+
 const LARGE = { messages: [], results: 42, tokens: 120_000 };
 const SMALL = { messages: [], results: 3, tokens: 50_000 };
 const NOTHING = { messages: [], results: 0, tokens: 0 };
@@ -21,11 +23,15 @@ const NOTHING = { messages: [], results: 0, tokens: 0 };
 const PLENTY =
     'Nothing was queued, because there is plenty of room. Carry on with the task.';
 
+const EARLY =
+    'Your checkpoint is saved. The compaction was not queued, because there is still room and compacting this early costs more than it saves. Carry on with the task.';
+
 describe('requests', { tags: ['core', 'unit'] }, () => {
     const compactCases = [
-        { name: 'an unknown size', fill: null, problem: PLENTY },
-        { name: 'plenty of room', fill: ROOMY, problem: PLENTY },
-        { name: 'a filling window', fill: FILLING, problem: null },
+        { name: 'an unknown size', fill: null, problem: EARLY },
+        { name: 'plenty of room', fill: ROOMY, problem: EARLY },
+        { name: 'a filling window', fill: FILLING, problem: EARLY },
+        { name: 'a nearly full one', fill: NEARLY_FULL, problem: null },
     ];
 
     test.each(compactCases)(
@@ -47,8 +53,14 @@ describe('requests', { tags: ['core', 'unit'] }, () => {
             problem: PLENTY,
         },
         {
-            name: 'little to clear',
+            name: 'little to clear while there is room',
             request: { fill: FILLING, trim: SMALL },
+            problem:
+                'Nothing was queued, because clearing old tool results would free too little. Carry on with the task.',
+        },
+        {
+            name: 'little to clear in a nearly full window',
+            request: { fill: NEARLY_FULL, trim: SMALL },
             problem:
                 'Nothing was queued, because clearing old tool results would free too little. Call mcp__recontext__compact instead.',
         },
