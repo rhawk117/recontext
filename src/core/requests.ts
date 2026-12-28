@@ -24,7 +24,13 @@ export const QUEUED =
 const PLENTY_OF_ROOM =
     'Nothing was queued, because there is plenty of room. Carry on with the task.';
 
+const TOO_EARLY_TO_COMPACT =
+    'Your checkpoint is saved. The compaction was not queued, because there is still room and compacting this early costs more than it saves. Carry on with the task.';
+
 const TOO_LITTLE_TO_TRIM =
+    'Nothing was queued, because clearing old tool results would free too little. Carry on with the task.';
+
+const COMPACT_INSTEAD =
     'Nothing was queued, because clearing old tool results would free too little. Call mcp__recontext__compact instead.';
 
 export function isWorthTrimming(trim: Trim, fill: Fill): boolean {
@@ -35,9 +41,9 @@ export function findCompactProblem(
     fill: Fill | null,
     settings: Settings,
 ): string | null {
-    return fill === null || levelOf(fill, settings) === 'calm'
-        ? PLENTY_OF_ROOM
-        : null;
+    return fill !== null && levelOf(fill, settings) === 'compact'
+        ? null
+        : TOO_EARLY_TO_COMPACT;
 }
 
 export function findTrimProblem(
@@ -48,7 +54,13 @@ export function findTrimProblem(
         return PLENTY_OF_ROOM;
     }
 
-    return isWorthTrimming(trim, fill) ? null : TOO_LITTLE_TO_TRIM;
+    if (isWorthTrimming(trim, fill)) {
+        return null;
+    }
+
+    return levelOf(fill, settings) === 'compact'
+        ? COMPACT_INSTEAD
+        : TOO_LITTLE_TO_TRIM;
 }
 
 export function resumeAfterTrim(trim: Trim, next: string): string {

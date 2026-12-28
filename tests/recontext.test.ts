@@ -106,6 +106,12 @@ const SESSION = {
     cwd: '/work',
 } as const;
 
+const TYPED = {
+    text: 'Fix the login test, and do not rename anything',
+    wait: false,
+    origin: { kind: 'composer' },
+} as const;
+
 const TRANSCRIPT_SOURCE: Plugin = {
     name: 'transcript-source',
     tier: 'prepend',
@@ -125,7 +131,7 @@ const OPTIONS = {
 
 describe('recontext', () => {
     test('nudges once per level, behind the tool result', async ($, on) => {
-        fakeHost(on, 75_000);
+        fakeHost(on, 90_000);
         await $.session.start(SESSION);
 
         const first = await $.tool.call({ tool: 'Bash', command: 'ls' });
@@ -166,12 +172,13 @@ describe('recontext', () => {
     );
 
     test(
-        'compacts, restores the checkpoint and resumes',
+        'compacts, restores what was saved and resumes',
         OPTIONS,
         async ($, on) => {
             const host = fakeHost(on, 90_000);
 
             await $.session.start(SESSION);
+            await $.prompt.submit(TYPED);
             await $.tool.call({
                 tool: 'mcp__recontext__compact',
                 ...CHECKPOINT,
@@ -182,7 +189,8 @@ describe('recontext', () => {
             expect(host.summarized).toEqual(['recontext']);
             expect(host.instructions.join('')).toContain('Keep every limit');
             expect(host.notes.join('')).toContain('Leave the API alone');
-            expect(host.prompts).toHaveLength(1);
+            expect(host.notes.join('')).toContain('do not rename anything');
+            expect(host.prompts).toHaveLength(2);
         },
     );
 

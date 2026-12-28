@@ -29,11 +29,11 @@ export function composeNudge(
 ): string {
     const { fill, trim, canResume } = situation;
 
-    if (!canResume) {
-        return [CHECKPOINT, HABITS, DEPTH].join(' ');
+    if (canResume && level === 'compact') {
+        return [COMPACT, DEPTH].join(' ');
     }
 
-    return level === 'trim' && isWorthTrimming(trim, fill)
-        ? [TRIM, HABITS, DEPTH].join(' ')
-        : [COMPACT, DEPTH].join(' ');
+    const action = canResume && isWorthTrimming(trim, fill) ? TRIM : CHECKPOINT;
+
+    return [action, HABITS, DEPTH].join(' ');
 }

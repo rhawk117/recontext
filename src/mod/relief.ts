@@ -1,17 +1,23 @@
 import type { EngineInterface, On } from 'claude-code';
 
-import { renderCheckpoint } from '../core/checkpoint';
 import {
     resumeAfterCompact,
     resumeAfterFailure,
     resumeAfterTrim,
 } from '../core/requests';
 import type { PendingAction } from '../core/requests';
+import { renderSaved } from '../core/restore';
 import type { Settings } from '../core/settings';
 import { trimTranscript } from '../core/transcript';
-import type { TrimOptions } from '../core/transcript';
+import type { Message, TrimOptions } from '../core/transcript';
+import { findMissing } from '../core/words';
 import { planTrim } from './gauge';
-import { readPending, readSavedCheckpoint, writePending } from './state';
+import {
+    readPending,
+    readSavedCheckpoint,
+    readWords,
+    writePending,
+} from './state';
 
 const PLUGIN = 'recontext';
 
@@ -94,14 +100,15 @@ async function runPending(
     await $.prompt.submit({ text: resume });
 }
 
-async function restoreCheckpoint($: EngineInterface): Promise<void> {
-    const checkpoint = await readSavedCheckpoint($);
-
-    if (checkpoint === null) {
-        return;
-    }
-
-    const text = `Your checkpoint from before the compaction:\n\n${renderCheckpoint(checkpoint)}`;
+async function restore(
+    $: EngineInterface,
+    messages: readonly Message[],
+): Promise<void> {
+    const words = await readWords($);
+    const text = renderSaved({
+        checkpoint: await readSavedCheckpoint($),
+        words: findMissing(words, messages),
+    });
 
     await $.session.append({
         message: { type: 'user', content: [{ type: 'text', text }] },
@@ -143,7 +150,7 @@ export function registerRelief(on: On, settings: Settings): void {
         const compacted = await next({ ...e, instructions });
 
         if (compacted.skip == null && e.trigger !== 'precompute') {
-            await restoreCheckpoint($);
+            await restore($, compacted.messages);
         }
 
         return compacted;

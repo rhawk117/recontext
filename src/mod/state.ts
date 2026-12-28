@@ -4,6 +4,8 @@ import type { Atom, EngineInterface } from 'claude-code';
 import type { Checkpoint } from '../core/checkpoint';
 import type { Level } from '../core/fill';
 import type { PendingAction } from '../core/requests';
+import { addWords, NO_WORDS } from '../core/words';
+import type { Words } from '../core/words';
 
 const announced: Atom<Level> = atom(
     { plugin: 'recontext', key: 'announced' },
@@ -28,6 +30,11 @@ const limit: Atom<number | null> = atom(
 const pending: Atom<PendingAction | null> = atom(
     { plugin: 'recontext', key: 'pending' },
     null,
+);
+
+const words: Atom<Words> = atom(
+    { plugin: 'recontext', key: 'words' },
+    NO_WORDS,
 );
 
 export async function replaceLevel(
@@ -89,4 +96,17 @@ export async function writePending(
     action: PendingAction | null,
 ): Promise<void> {
     await update($, pending, () => action);
+}
+
+export function readWords($: EngineInterface): Promise<Words> {
+    return read($, words);
+}
+
+export async function recordWords(
+    $: EngineInterface,
+    said: string,
+): Promise<void> {
+    await update($, words, (current) => addWords(current, said), {
+        lasts: 'transcript',
+    });
 }
