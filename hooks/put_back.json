@@ -1,0 +1,26 @@
+{
+    "description": "Puts the user's own words back after every compaction.",
+    "hooks": {
+        "PreCompact": [
+            {
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": "echo 'Keep every limit, request and correction the user gave, in their own words. Keep the reasons behind decisions, exact error messages, and the exact change each unfinished edit still needs.'"
+                    }
+                ]
+            }
+        ],
+        "SessionStart": [
+            {
+                "matcher": "compact",
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": "\"${CLAUDE_PLUGIN_ROOT}/scripts/put_back.sh\""
+                    }
+                ]
+            }
+        ]
+    }
+}
