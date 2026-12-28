@@ -1,7 +1,6 @@
 import type { EngineInterface, On } from 'claude-code';
 
 import { readCheckpoint, readText, readTexts } from '../core/checkpoint';
-import { describeFill } from '../core/fill';
 import { findCompactProblem, findTrimProblem, QUEUED } from '../core/requests';
 import type { PendingAction } from '../core/requests';
 import type { Settings } from '../core/settings';
@@ -26,28 +25,35 @@ const MISSING_NEXT = 'Not queued: next must say what you will do next.';
 const CHECKPOINT_PROPERTIES = {
     goal: {
         type: 'string',
-        description: 'What the user asked for, with their constraints.',
+        description: 'What the user asked for.',
+    },
+    constraints: {
+        type: 'array',
+        items: { type: 'string' },
+        description:
+            "Every limit, rule and correction the user or the project's files gave, in their own words, each with where it came from.",
     },
     state: {
         type: 'string',
-        description: 'What is done and verified, and what is half done.',
+        description:
+            'What is done and verified, and the exact change each unfinished edit still needs.',
+    },
+    facts: {
+        type: 'array',
+        items: { type: 'string' },
+        description:
+            'What a summary would lose: decisions with their reasons, approaches that failed and why, exact error messages, file paths with line numbers.',
     },
     next: {
         type: 'string',
         description: 'The next concrete step.',
-    },
-    keep: {
-        type: 'array',
-        items: { type: 'string' },
-        description:
-            'Facts a summary would lose: decisions with their reasons, approaches that failed and why, exact error messages, file paths with line numbers.',
     },
 };
 
 const CHECKPOINT_SCHEMA = {
     type: 'object',
     properties: CHECKPOINT_PROPERTIES,
-    required: ['goal', 'state', 'next', 'keep'],
+    required: ['goal', 'constraints', 'state', 'facts', 'next'],
 };
 
 const TRIM_SCHEMA = {
@@ -112,9 +118,7 @@ async function runCheckpoint(
 
     await writeCheckpoint($, checkpoint);
 
-    const fill = await readFill($);
-
-    return fill === null ? 'Saved.' : `Saved. ${describeFill(fill)}`;
+    return 'Saved.';
 }
 
 async function runTrim(
