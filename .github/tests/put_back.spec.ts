@@ -180,16 +180,13 @@ describe('put_back.sh', { tags: ['scripts', 'unit'] }, () => {
         },
     ];
 
-    test.each(cases)(
-        'puts back $name',
-        ({ transcript, agentId, messages }) => {
-            expect(putBackSaved(transcript, agentId)).toEqual({
-                exitCode: 0,
-                stdout: recapOf(messages, 0),
-                stderr: '',
-            });
-        },
-    );
+    test.each(cases)('puts back $name', ({ transcript, agentId, messages }) => {
+        expect(putBackSaved(transcript, agentId)).toEqual({
+            exitCode: 0,
+            stdout: recapOf(messages, 0),
+            stderr: '',
+        });
+    });
 });
 
 describe('put_back.sh near the limit', { tags: ['scripts', 'unit'] }, () => {
@@ -203,11 +200,10 @@ describe('put_back.sh near the limit', { tags: ['scripts', 'unit'] }, () => {
 
     test('cuts the middle of the oldest message first', () => {
         const newer = ['b'.repeat(8000), short];
-        const oldest = `Start.${'-'.repeat(5000)}End.`;
+        const oldest = `Start.${'~'.repeat(5000)}End.`;
         const output = putBackTyped([oldest, ...newer]);
-        const cut = output.replaceAll(/-+\n\[.*\]\n-+/gu, MIDDLE_LEFT_OUT);
 
-        expect(cut).toBe(
+        expect(output.replaceAll('~', '')).toBe(
             recapOfTyped([`Start.${MIDDLE_LEFT_OUT}End.`, ...newer], 0),
         );
     });
