@@ -344,7 +344,7 @@
             }
         },
         {
-            "files": ["src/mod/**"],
+            "files": ["src/mod/**", "tests/**"],
             "rules": {
                 "eslint/max-params": ["error", 3]
             }

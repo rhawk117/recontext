@@ -1,0 +1,169 @@
+import { describe, expect, mock, test } from 'claude-code/testing';
+import type { On, SessionMessage } from 'claude-code';
+
+const SETTLED_MS = 1000;
+const LONG_RESULT = 'x'.repeat(40_000);
+
+const CHECKPOINT = {
+    goal: 'Fix the login test',
+    state: 'Cause found',
+    next: 'Patch auth.ts',
+    keep: ['Mocking the clock failed'],
+};
+
+const FINISHED_TURN = {
+    turnId: 'turn-1',
+    reason: 'answer',
+    answer: '',
+    durationMs: 0,
+    isAborted: false,
+} as const;
+
+interface Host {
+    readonly prompts: readonly string[];
+    readonly notes: readonly string[];
+    readonly summarized: readonly string[];
+}
+
+function transcript(): SessionMessage[] {
+    return ['a', 'b', 'c'].flatMap((name): SessionMessage[] => [
+        {
+            role: 'assistant',
+            text: '',
+            toolUses: [
+                {
+                    tool_use_id: name,
+                    tool: 'Read',
+                    input: { file_path: `${name}.ts` },
+                },
+            ],
+        },
+        {
+            role: 'user',
+            text: '',
+            toolUses: [],
+            toolResults: [
+                { tool_use_id: name, text: LONG_RESULT, isError: false },
+            ],
+        },
+    ]);
+}
+
+function fakeHost(on: On, tokens: number): Host {
+    const prompts: string[] = [];
+    const notes: string[] = [];
+    const summarized: string[] = [];
+
+    on('session.start', () => ({ cwd: '/work' }));
+    on('tool.register', (_api, e) => ({
+        value: { tool: `mcp__recontext__${e.name}` },
+    }));
+    on('session.usage', () => ({
+        value: {
+            startedAt: 0,
+            context: { tokens, window: 100_000 },
+            rateLimits: [],
+        },
+    }));
+    on('session.messages', () => ({ value: transcript() }));
+    on('tool.call', () => ({ result: 'ok' }));
+    on('turn.start', (_api, e) => ({ turnId: e.turnId }));
+    on('turn.complete', () => ({ text: '' }));
+    on('ui.toast', () => ({ value: undefined }));
+    on('prompt.submit', (_api, e) => {
+        prompts.push(e.text);
+
+        return { text: e.text };
+    });
+    on('session.append', { door: 'note' }, (_api, e, next) => {
+        notes.push(JSON.stringify(e.message.content));
+
+        return next(e);
+    });
+    on('session.compact', (_api, e) => {
+        summarized.push(e.trigger);
+
+        return { messages: e.messages };
+    });
+
+    return { prompts, notes, summarized };
+}
+
+const SESSION = {
+    surface: 'terminal',
+    isInteractive: true,
+    cwd: '/work',
+} as const;
+
+const OPTIONS = { options: { keepRecent: 1 } };
+
+describe('recontext', () => {
+    test('nudges once per level, behind the tool result', async ($, on) => {
+        fakeHost(on, 55_000);
+        await $.session.start(SESSION);
+
+        const first = await $.tool.call({ tool: 'Bash', command: 'ls' });
+        const second = await $.tool.call({ tool: 'Bash', command: 'ls' });
+
+        expect(first.context?.[0]).toContain('55k of 100k tokens used (55%)');
+        expect(second.context).toBeUndefined();
+    });
+
+    test('stays quiet while there is room', async ($, on) => {
+        fakeHost(on, 20_000);
+        await $.session.start(SESSION);
+
+        const answer = await $.tool.call({ tool: 'Bash', command: 'ls' });
+
+        expect(answer).toEqual({ result: 'ok' });
+    });
+
+    test(
+        'trims without a summary and resumes the agent',
+        OPTIONS,
+        async ($, on) => {
+            const clock = mock.clock(on);
+            const host = fakeHost(on, 75_000);
+
+            await $.session.start(SESSION);
+            await $.tool.call({
+                tool: 'mcp__recontext__trim',
+                next: 'Patch auth.ts',
+            });
+            await $.turn.complete(FINISHED_TURN);
+            await clock.advance(SETTLED_MS);
+
+            expect(host.summarized).toEqual([]);
+            expect(host.prompts).toEqual([
+                'Cleared 2 old tool results, about 20k tokens. Everything else is still in your context. Continue with your next step: Patch auth.ts',
+            ]);
+        },
+    );
+
+    test('compacts, restores the checkpoint and resumes', async ($, on) => {
+        const clock = mock.clock(on);
+        const host = fakeHost(on, 90_000);
+
+        await $.session.start(SESSION);
+        await $.tool.call({ tool: 'mcp__recontext__compact', ...CHECKPOINT });
+        await $.turn.complete(FINISHED_TURN);
+        await clock.advance(SETTLED_MS);
+
+        expect(host.summarized).toEqual(['plugin']);
+        expect(host.notes.join('')).toContain('Mocking the clock failed');
+        expect(host.prompts).toHaveLength(1);
+    });
+
+    test('drops a queued compaction when the user speaks first', async ($, on) => {
+        const clock = mock.clock(on);
+        const host = fakeHost(on, 90_000);
+
+        await $.session.start(SESSION);
+        await $.tool.call({ tool: 'mcp__recontext__compact', ...CHECKPOINT });
+        await $.turn.complete(FINISHED_TURN);
+        await $.turn.start({ text: 'wait', turnId: 'turn-2' });
+        await clock.advance(SETTLED_MS);
+
+        expect([host.summarized, host.prompts]).toEqual([[], []]);
+    });
+});
