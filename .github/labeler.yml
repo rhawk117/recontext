@@ -6,7 +6,6 @@ core:
 mod:
     - changed-files:
           - any-glob-to-any-file:
-                - agents/**
                 - skills/**
                 - src/index.ts
                 - src/mod/**

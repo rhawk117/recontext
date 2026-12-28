@@ -11,7 +11,6 @@ A Claude Code mod in TypeScript. Claude Code loads `src/index.ts` directly throu
 | `src/core/memory/`  | What survives a compaction: the checkpoint, the user's messages and the recap              |
 | `src/core/usage/`   | The counts behind `/recontext`, and which tools have gone unused                           |
 | `src/mod/`          | Thin hooks. `hooks.ts` wires the events, and each other file owns the state of one concern |
-| `agents/`           | Agents the plugin ships, one Markdown file each                                            |
 | `skills/`           | Skills the plugin ships, one folder each                                                   |
 | `types/index.d.ts`  | The `$.state` values the mod declares                                                      |
 | `vendor/`           | Claude Code's mod type declarations, matching the locked `@anthropic-ai/claude-code`       |
