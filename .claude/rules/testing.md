@@ -34,14 +34,14 @@ Two runners share the work, because the mod only loads inside Claude Code:
 
 1. Every Vitest `describe` carries one area tag (`core`, `scripts`) and `unit` or `property`. Tag it `slow` instead when it spawns processes for over a second. A tag missing from `vitest.config.ts` fails the run and the typecheck. `[vitest: strictTags]` `[tsc: TestTags]`
 2. Never set `numRuns` or a time limit in a test. `MOD_TIER` sizes every property: `smoke` 25 runs and skips `slow`, `standard` 200, `deep` 5,000. `[review]`
-3. To replay a whole run, set `MOD_SEED`. To replay one failure, pass the printed `seed` and `path` to that property, as in `test.prop([toolCalls()], { seed: 1234, path: '0:1' })`, and remove them once it passes. `[review]`
+3. To replay a whole run, set `MOD_SEED`. To replay one failure, pass the printed `seed` and `path` to that property, as in `test.prop([calls()], { seed: 1234, path: '0:1' })`, and remove them once it passes. `[review]`
 
 </tags_and_tiers>
 
 <writing_tests>
 
 1. Write a property first, with `test.prop` from `@fast-check/vitest` whenever the behavior holds across an input space: totals, order, bounds, round trips. `[review]`
-2. Put arbitraries that several specs share in `specs/support/arbitraries.ts`, named for what they generate (`toolCalls()`). Pin known edge cases with `examples` on the property they bound. `[review]`
+2. Put arbitraries that several specs share in `specs/support/arbitraries.ts`, named for what they generate (`calls()`). Pin known edge cases with `examples` on the property they bound. `[review]`
 3. Use an example table only for exact wording or a named case, as `test.each(cases)('rejects $name', ...)` over objects with named fields. `[review]`
 4. Assert a whole value with one `toEqual`. `[review]`
 5. Never assert on private members or call counts. Assert on returned or observable results. `[review]`

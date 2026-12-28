@@ -1,0 +1,150 @@
+import type { EngineInterface, On } from 'claude-code';
+
+import { renderCheckpoint } from '../core/checkpoint';
+import {
+    resumeAfterCompact,
+    resumeAfterFailure,
+    resumeAfterTrim,
+} from '../core/requests';
+import type { PendingAction } from '../core/requests';
+import type { Settings } from '../core/settings';
+import { trimTranscript } from '../core/transcript';
+import type { TrimOptions } from '../core/transcript';
+import { planTrim } from './gauge';
+import { readPending, readSavedCheckpoint, writePending } from './state';
+
+const PLUGIN = 'recontext';
+
+const COMPACT_INSTRUCTIONS =
+    "The agent's own checkpoint is restored word for word after this summary, so spend the summary on what a checkpoint leaves out: every request and correction from the user, the reasons behind decisions, exact error messages, and the files changed so far.";
+
+function describeError(error: unknown): string {
+    return error instanceof Error ? error.message : String(error);
+}
+
+async function compact($: EngineInterface, next: string): Promise<string> {
+    const { skip } = await $.session.compact({
+        instructions: COMPACT_INSTRUCTIONS,
+    });
+
+    if (skip != null) {
+        return resumeAfterFailure(skip, next);
+    }
+
+    $.ui.toast('context compacted');
+
+    return resumeAfterCompact(next);
+}
+
+async function trim(
+    $: EngineInterface,
+    options: TrimOptions,
+    next: string,
+): Promise<string> {
+    const plan = await planTrim($, options);
+    const { skip } = await $.session.compact();
+
+    if (skip != null) {
+        return resumeAfterFailure(skip, next);
+    }
+
+    $.ui.toast('context trimmed');
+
+    return resumeAfterTrim(plan, next);
+}
+
+function relieve(
+    $: EngineInterface,
+    action: PendingAction,
+    settings: Settings,
+): Promise<string> {
+    if (action.kind === 'compact') {
+        return compact($, action.next);
+    }
+
+    const { keepRecent } = settings;
+
+    return trim($, { keepRecent, keep: action.keep }, action.next);
+}
+
+async function runPending(
+    $: EngineInterface,
+    settings: Settings,
+): Promise<void> {
+    const action = await readPending($);
+
+    if (action === null) {
+        return;
+    }
+
+    const resume = await relieve($, action, settings).catch((error: unknown) =>
+        resumeAfterFailure(describeError(error), action.next),
+    );
+    const current = await readPending($);
+
+    if (current === null) {
+        return;
+    }
+
+    await writePending($, null);
+    await $.prompt.submit({ text: resume });
+}
+
+async function restoreCheckpoint($: EngineInterface): Promise<void> {
+    const checkpoint = await readSavedCheckpoint($);
+
+    if (checkpoint === null) {
+        return;
+    }
+
+    const text = `Your checkpoint from before the compaction:\n\n${renderCheckpoint(checkpoint)}`;
+
+    await $.session.append({
+        message: { type: 'user', content: [{ type: 'text', text }] },
+    });
+}
+
+export function registerRelief(on: On, settings: Settings): void {
+    on('turn.complete', async ($, e, next) => {
+        if (e.agentId == null && e.reason !== 'answer') {
+            await writePending($, null);
+        }
+
+        return next(e);
+    });
+
+    on('session.state', { status: 'idle' }, async ($, e, next) => {
+        await runPending($, settings).catch((error: unknown) => {
+            $.ui.log(describeError(error));
+        });
+
+        return next(e);
+    });
+
+    on('session.compact', async ($, e, next) => {
+        if (e.agentId != null || e.trigger === 'precompute') {
+            return next(e);
+        }
+
+        const action = await readPending($);
+
+        if (next.origin.plugin === PLUGIN && action?.kind === 'trim') {
+            const { keepRecent } = settings;
+            const options = { keepRecent, keep: action.keep };
+
+            return { messages: trimTranscript(e.messages, options).messages };
+        }
+
+        const compacted = await next(e);
+
+        if (compacted.skip == null) {
+            await restoreCheckpoint($);
+        }
+
+        return compacted;
+    }).catch((_api, e, next) =>
+        next.called || next.origin.plugin !== PLUGIN
+            ? next(e)
+            : { skip: 'recontext could not prepare it' },
+    );
+}

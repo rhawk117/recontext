@@ -1,18 +1,42 @@
 {
     "name": "recontext",
     "version": "0.1.0",
-    "description": "A light-weight Claude Code plugin for managing model context.",
+    "description": "Nudges Claude as its context window fills, and gives it tools to checkpoint, trim and compact its own context.",
     "author": {
         "name": "rhawk117"
     },
     "license": "Apache-2.0",
     "types": "./types/index.d.ts",
     "userConfig": {
-        "minimumCalls": {
+        "noticePercent": {
             "type": "number",
-            "title": "Minimum calls",
-            "description": "Fewest tool calls in a turn before the toast appears.",
-            "default": 5,
+            "title": "Notice at",
+            "description": "Percent of the auto-compaction point at which Claude is told to save a checkpoint.",
+            "default": 50,
+            "min": 1,
+            "max": 99
+        },
+        "trimPercent": {
+            "type": "number",
+            "title": "Suggest trimming at",
+            "description": "Percent at which Claude is told to clear old tool results.",
+            "default": 70,
+            "min": 1,
+            "max": 99
+        },
+        "compactPercent": {
+            "type": "number",
+            "title": "Suggest compacting at",
+            "description": "Percent at which Claude is told to compact at a moment it chooses.",
+            "default": 85,
+            "min": 1,
+            "max": 99
+        },
+        "keepRecent": {
+            "type": "number",
+            "title": "Recent results to keep",
+            "description": "How many of the newest messages holding tool results a trim leaves alone.",
+            "default": 10,
             "min": 1
         }
     }
