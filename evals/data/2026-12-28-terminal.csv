@@ -1,0 +1,37 @@
+model,version,session,perfect,missed,cost_usd,seconds,requests,compactions,clears,files_read_again
+claude-haiku-5-5,clear,1,1,,0.198295,81.0,37,0,2,6
+claude-haiku-5-5,clear,2,1,,0.216316,77.6,34,1,1,6
+claude-haiku-5-5,clear,3,1,,0.233768,97.1,28,2,0,6
+claude-haiku-5-5,clear,4,1,,0.214540,68.1,33,1,1,6
+claude-haiku-5-5,clear,5,1,,0.215676,76.0,35,1,1,6
+claude-haiku-5-5,clear,6,1,,0.214198,66.0,34,1,1,6
+claude-haiku-5-5,clear,7,1,,0.196440,70.9,36,0,2,6
+claude-haiku-5-5,clear,8,0,growth,0.127200,90.4,27,1,2,7
+claude-haiku-5-5,clear,9,1,,0.215051,66.1,33,1,1,6
+claude-haiku-5-5,clear,10,1,,0.309848,67.8,32,1,0,6
+claude-haiku-5-5,hooks,1,1,,0.307276,69.8,32,1,0,6
+claude-haiku-5-5,hooks,2,0,growth_form checked_form summary_form,0.197990,68.6,26,1,0,0
+claude-haiku-5-5,hooks,3,1,,0.300567,73.3,31,1,0,6
+claude-haiku-5-5,hooks,4,0,remarks summary,0.192774,69.3,25,1,0,0
+claude-haiku-5-5,hooks,5,1,,0.306458,66.4,32,1,0,6
+claude-haiku-5-5,hooks,6,1,,0.307689,62.7,32,1,0,6
+claude-haiku-5-5,hooks,7,0,checked checked_form summary summary_form,0.190877,950.1,25,1,0,0
+claude-haiku-5-5,hooks,8,1,,0.305431,60.3,32,1,0,6
+claude-haiku-5-5,hooks,9,1,,0.306874,65.8,32,1,0,6
+claude-haiku-5-5,hooks,10,1,,0.306147,63.1,32,1,0,6
+claude-haiku-5-5,stock,1,1,,0.197099,58.7,26,1,0,0
+claude-haiku-5-5,stock,2,1,,0.304811,62.1,32,1,0,6
+claude-haiku-5-5,stock,3,1,,0.197950,61.8,26,1,0,0
+claude-haiku-5-5,stock,4,1,,0.197419,53.4,26,1,0,0
+claude-haiku-5-5,stock,5,1,,0.283525,61.7,30,1,0,5
+claude-haiku-5-5,stock,6,1,,0.306469,64.5,32,1,0,6
+claude-haiku-5-5,stock,7,0,remarks remarks_form,0.197203,55.5,26,1,0,0
+claude-haiku-5-5,stock,8,0,remarks remarks_form,0.197141,51.3,26,1,0,0
+claude-haiku-5-5,stock,9,0,remarks remarks_form,0.249457,60.3,29,1,0,3
+claude-haiku-5-5,stock,10,1,,0.304606,62.4,32,1,0,6
+claude-sonnet-5-6,clear,1,1,,1.738241,75.4,39,0,3,6
+claude-sonnet-5-6,clear,2,1,,1.621106,74.7,39,0,3,6
+claude-sonnet-5-6,clear,3,1,,1.621879,74.6,39,0,3,6
+claude-sonnet-5-6,stock,1,1,,1.805569,85.9,32,2,0,6
+claude-sonnet-5-6,stock,2,1,,1.799499,83.1,32,2,0,6
+claude-sonnet-5-6,stock,3,1,,1.680846,79.6,32,2,0,6
