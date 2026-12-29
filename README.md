@@ -104,7 +104,7 @@ What the tests don't show:
 - The 150 runs cover five versions. The current one passed 25 of 30, which is not enough by itself to rule out chance (p = 0.08).
 - Opus 5.6 passed all 12 of its runs of the first test, 7 with recontext and 5 without. Long sessions on Opus or on a 1M window have not been tested.
 - Up to version 0.2.1 Claude was told to save checkpoints and to compact. That showed no gain, and in the terminal it took time: 151 seconds per session, against 119 with only your words put back and 104 without recontext.
-- `clear` has replaced both, and nobody has compared it with a compaction yet. Claude has used it by itself in three live sessions, two on Haiku and one on Opus.
+- `clear` has replaced both, and nobody has compared it with a compaction yet. Claude has used it by itself in four live sessions, two on Haiku, one on Sonnet and one on Opus.
 
 [docs/eval-report.md](docs/eval-report.md) has every comparison, also the ones recontext lost, and [evals/README.md](evals/README.md) explains how to run them yourself. [docs/evidence.md](docs/evidence.md) gives the research behind each choice, what argues against it, and what nobody has measured.
 
