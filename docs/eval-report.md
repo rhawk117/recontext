@@ -16,10 +16,15 @@ Newest first. Two comparisons are from 28 December: clearing against compaction,
 | Sonnet: average cost              | $1.66   | $1.76    | -        |
 | Sonnet: median time               | 75 s    | 83 s     | -        |
 | Sonnet: compactions per session   | 0       | 2        | -        |
+| Opus: perfect                     | 5 of 5  | 5 of 5   | -        |
+| Opus: average cost                | $2.96   | $3.28    | -        |
+| Opus: median time                 | 88 s    | 96 s     | -        |
+| Opus: compactions per session     | 0       | 1.6      | -        |
 
-- **No gain over stock is proven.** The rule set beforehand asked for a lower cost on Haiku with p < 0.05, and it came to 0.19. On Sonnet p is 0.2, and 3 against 3 sessions cannot go below 0.1.
+- **No gain over stock is proven, but every model leans the same way.** Sessions with `clear` cost 12% less on Haiku, 6% less on Sonnet and 10% less on Opus. The rule set beforehand asked for p < 0.05 on Haiku and on Opus, and it came to 0.19 and 0.21. On Sonnet p is 0.2, and 3 against 3 sessions cannot go below 0.1. All three together give p = 0.06, a test nobody had planned.
 - **On Haiku it is slower than stock** (p < 0.001) **and cheaper than the hooks** (p = 0.015).
-- **Sonnet used it as intended.** It cleared after each of the first three jobs. Haiku followed 8 of 10 reminders at the second request and 3 of 8 at the third, so most of its sessions still filled up.
+- **Sonnet and Opus used it as intended.** They cleared after each of the first three jobs, 24 of 24 times, and never ran into a compaction. Haiku followed 8 of 10 reminders at the second request and 3 of 8 at the third, so most of its sessions still filled up.
+- **On Opus the difference comes from the second compaction.** Stock cost $2.60 and $2.89 in the two sessions with one compaction, and $3.52 to $3.79 in the three with two. After the second it read the six files of the first job again. With `clear` every session cost $2.84 to $3.15, and one of five read files again, three of them.
 - **The failures without recontext have nothing to do with compaction.** All three left the file name out of a list in the second request, before any compaction.
 - One hooks session waited 900 seconds for an answer about a tool it didn't need. It counts as a failure, and it is why the table has median times. Another left out a space that the check asks for.
 - The cost is what Claude Code shows, compactions included. It leaves out the last request before a clear, so that was added from the transcript.
@@ -197,7 +202,7 @@ Made by the owner on 28 December 2026:
 3. **The mod stays, and Claude clears its own context.** The owner had first decided to shrink recontext to putting the user's words back, and by the rule set beforehand two hooks could replace it. But hooks can't clear the context. A `clear` tool with a note Claude writes, and one reminder per 72k tokens, replaced the `checkpoint` and `compact` tools, the nudges and the hint about new work.
 4. **`flight-plan` goes.** It won only the case written around its strong point, and there at 77% more cost. Commit `2906b26` still has the skill and its case.
 
-Still open: **long sessions on Opus, and on a 1M window.** That is what many users have, and nothing here answers for it.
+Still open: **sessions on a 1M window, and longer ones on Opus.** That is what many users have. Opus has only run the terminal test above, with four requests in a 200k window.
 
 ### Problems in the evals themselves
 

@@ -29,6 +29,16 @@ claude-haiku-5-5,stock,7,0,remarks remarks_form,0.197203,55.5,26,1,0,0
 claude-haiku-5-5,stock,8,0,remarks remarks_form,0.197141,51.3,26,1,0,0
 claude-haiku-5-5,stock,9,0,remarks remarks_form,0.249457,60.3,29,1,0,3
 claude-haiku-5-5,stock,10,1,,0.304606,62.4,32,1,0,6
+claude-opus-5-6,clear,1,1,,2.840943,80.7,32,0,3,0
+claude-opus-5-6,clear,2,1,,2.842622,87.9,32,0,3,0
+claude-opus-5-6,clear,3,1,,3.113302,85.9,32,0,3,0
+claude-opus-5-6,clear,4,1,,2.849208,95.5,32,0,3,0
+claude-opus-5-6,clear,5,1,,3.145621,97.1,35,0,3,3
+claude-opus-5-6,stock,1,1,,3.595058,96.5,32,2,0,6
+claude-opus-5-6,stock,2,1,,2.888537,73.5,26,1,0,0
+claude-opus-5-6,stock,3,1,,3.519855,101.6,32,2,0,6
+claude-opus-5-6,stock,4,1,,3.787766,99.7,32,2,0,6
+claude-opus-5-6,stock,5,1,,2.597211,77.4,26,1,0,0
 claude-sonnet-5-6,clear,1,1,,1.738241,75.4,39,0,3,6
 claude-sonnet-5-6,clear,2,1,,1.621106,74.7,39,0,3,6
 claude-sonnet-5-6,clear,3,1,,1.621879,74.6,39,0,3,6

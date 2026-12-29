@@ -89,7 +89,7 @@ claude --plugin-dir .
 
 ## Results
 
-About 1,000 scored sessions compared recontext with stock Claude Code. The clearest differences came from these two tests:
+About 1,200 scored sessions compared recontext with stock Claude Code. The clearest differences came from these two tests:
 
 | Test, on Haiku 5.5 with a 100k window                     | recontext  | Stock     | p       |
 | --------------------------------------------------------- | ---------- | --------- | ------- |
@@ -102,9 +102,9 @@ What the tests don't show:
 
 - Nearly all of the gain comes from one rule about format, "one bullet each and nothing else". Other mistakes were about as common with recontext (9 of 150 runs) as without (6 of 119).
 - The 150 runs cover five versions. The current one passed 25 of 30, which is not enough by itself to rule out chance (p = 0.08).
-- Opus 5.6 passed all 12 of its runs of the first test, 7 with recontext and 5 without. Long sessions on Opus or on a 1M window have not been tested.
+- Opus 5.6 passed all 12 of its runs of the first test, 7 with recontext and 5 without. Sessions on a 1M window have not been tested.
 - Up to version 0.2.1 Claude was told to save checkpoints and to compact. That showed no gain, and in the terminal it took time: 151 seconds per session, against 119 with only your words put back and 104 without recontext.
-- `clear` has replaced both. It has not been shown to beat stock Claude Code yet. In a terminal on Haiku, 9 of 10 sessions were perfect with it and 7 of 10 without, at $0.21 against $0.24, which can both be chance. They took 73 seconds against 61, which is not. On Sonnet 3 of 3 were perfect both ways, at $1.66 against $1.76, and Claude never ran into a compaction.
+- `clear` has replaced both. It has not been proven to beat stock Claude Code yet, but it looks a little cheaper. In a terminal, with four requests per session, it cost 12% less on Haiku, 6% less on Sonnet and 10% less on Opus, and each of these can be chance (p = 0.19 to 0.21). With it 9 of 10 sessions were perfect on Haiku and 7 of 10 without, and on Sonnet and Opus all of them either way. Sonnet and Opus never ran into a compaction with it. Haiku took longer, 73 seconds against 61.
 
 [docs/eval-report.md](docs/eval-report.md) has every comparison, also the ones recontext lost, and [evals/README.md](evals/README.md) explains how to run them yourself. [docs/evidence.md](docs/evidence.md) gives the research behind each choice, what argues against it, and what nobody has measured.
 
