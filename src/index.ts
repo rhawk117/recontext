@@ -11,7 +11,7 @@ export function register(on: On, options: PluginOptions): void {
     const settings = readSettings(options);
 
     registerTools(on);
-    registerHooks(on, settings);
+    registerHooks(on);
     registerCompaction(on);
     registerToolLoading(on, settings);
     registerCounts(on, settings);

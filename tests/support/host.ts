@@ -1,29 +1,42 @@
 import { mock } from 'claude-code/testing';
-import type { MockClock, Plugin } from 'claude-code/testing';
-import type { On, SessionMessage } from 'claude-code';
+import type { MockClock } from 'claude-code/testing';
+import type {
+    ContextCategory,
+    ModelUsage,
+    On,
+    SessionContextBreakdown,
+    SessionCost,
+    SessionMessage,
+} from 'claude-code';
 
 const MESSAGE_TOKENS_AFTER = 10_000;
 
-export const CHECKPOINT = {
-    goal: 'Fix the login test',
-    constraints: ['Leave the API alone (user)'],
-    state: 'Cause found',
-    facts: ['Mocking the clock failed'],
-    next: 'Patch auth.ts',
-};
+export const REFUSAL = 'not now';
+
+export const CLEAR = {
+    tool: 'mcp__recontext__clear',
+    note: 'Cause found. Next: patch auth.ts',
+} as const;
 
 interface Situation {
     readonly tokens: number;
-    readonly variables?: Readonly<Record<string, string>>;
+}
+
+interface Ledger {
+    cost: SessionCost;
+    model: string;
+    lastRequest: ModelUsage | null;
+    readonly breakdowns: string[];
 }
 
 interface Host {
+    readonly ledger: Ledger;
     readonly clock: MockClock;
-    readonly context: { tokens: number | null };
-    readonly hints: readonly string[];
+    readonly context: { tokens: number | null; startedAt: number };
+    readonly reminders: readonly string[];
     readonly prompts: readonly string[];
     readonly notes: readonly string[];
-    readonly summarized: readonly string[];
+    readonly loaded: readonly string[];
     readonly instructions: readonly string[];
     readonly tools: readonly string[];
 }
@@ -57,50 +70,80 @@ export const STEP = {
     ],
 };
 
-const TRANSCRIPT_SOURCE: Plugin = {
-    name: 'transcript-source',
-    tier: 'prepend',
-    register(on) {
-        on('session.compact', async ($, e, next) => {
-            const messages = await $.session.messages();
+function categoryOf(id: 'system_prompt' | 'messages'): ContextCategory {
+    return {
+        id,
+        name: id,
+        tokens: 30_000,
+        color: 'inactive',
+        isDeferred: false,
+        kind: 'used',
+    };
+}
 
-            return next({ ...e, messages });
-        });
-    },
+const BREAKDOWN: SessionContextBreakdown = {
+    categories: [categoryOf('system_prompt'), categoryOf('messages')],
+    totalTokens: 60_000,
+    maxTokens: 400_000,
+    rawMaxTokens: 400_000,
+    autocompactSource: 'auto',
+    percentage: 0,
+    gridRows: [],
+    model: 'claude-opus-5-6',
+    memoryFiles: [],
+    mcpTools: [],
+    agents: [],
+    isAutoCompactEnabled: true,
+    apiUsage: null,
 };
 
-export const OWN_COMPACTION = { plugins: [TRANSCRIPT_SOURCE] };
-
-export function fakeHost(on: On, { tokens, variables = {} }: Situation): Host {
-    const context: Host['context'] = { tokens };
-    const hints: string[] = [];
+export function fakeHost(on: On, { tokens }: Situation): Host {
+    const context: Host['context'] = { tokens, startedAt: 0 };
+    const ledger: Ledger = {
+        cost: { usd: 0 },
+        model: 'claude-opus-5-6',
+        lastRequest: null,
+        breakdowns: [],
+    };
+    const reminders: string[] = [];
     const prompts: string[] = [];
     const notes: string[] = [];
-    const summarized: string[] = [];
+    const loaded: string[] = [];
     const instructions: string[] = [];
     const tools: string[] = [];
     const clock = mock.clock(on);
 
     mock.store(on);
-    mock.env(on, variables);
     on('session.start', () => ({ cwd: '/work' }));
     on('tool.register', (_api, e) => {
         tools.push(e.name);
 
         return { value: { tool: `mcp__recontext__${e.name}` } };
     });
-    on('session.usage', () => {
+    on('session.usage', (_api, e) => {
         const size = context.tokens === null ? {} : { tokens: context.tokens };
+        const { cost, model, lastRequest: apiUsage } = ledger;
+        const breakdown = { ...BREAKDOWN, model, apiUsage };
+        const asked = e.breakdown == null ? {} : { breakdown };
+
+        ledger.breakdowns.push(e.breakdown ?? 'none');
 
         return {
             value: {
-                startedAt: 0,
-                context: { ...size, window: 100_000 },
+                startedAt: context.startedAt,
+                context: { ...size, window: 400_000, ...asked },
                 rateLimits: [],
+                cost,
+                promptCache: { isWarm: true, ttl: '1h' },
             },
         };
     });
-    on('session.messages', () => ({ value: [SUMMARY] }));
+    on('session.info', () => ({ value: { transcriptPath: '/old.jsonl' } }));
+    on('session.load', (_api, e) => {
+        loaded.push(...(e.messages ?? []).map(({ text }) => text));
+
+        return { skip: REFUSAL };
+    });
     on('tool.call', () => ({ result: 'ok' }));
     on('classic.PostToolBatch', () => ({}));
     on('turn.start', (_api, e) => ({ turnId: e.turnId }));
@@ -110,7 +153,7 @@ export function fakeHost(on: On, { tokens, variables = {} }: Situation): Host {
     on('command.register', (_api, e) => ({ value: { command: e.name } }));
     on('prompt.submit', (_api, e) => {
         prompts.push(e.text);
-        hints.push(...(e.context ?? []));
+        reminders.push(...(e.context ?? []));
 
         return { text: e.text };
     });
@@ -119,8 +162,7 @@ export function fakeHost(on: On, { tokens, variables = {} }: Situation): Host {
 
         return next(e);
     });
-    on('session.compact', (_api, e, next) => {
-        summarized.push(next.origin.plugin);
+    on('session.compact', (_api, e) => {
         instructions.push(e.instructions ?? '');
         context.tokens = null;
 
@@ -130,10 +172,11 @@ export function fakeHost(on: On, { tokens, variables = {} }: Situation): Host {
     return {
         clock,
         context,
-        hints,
+        ledger,
+        reminders,
         prompts,
         notes,
-        summarized,
+        loaded,
         instructions,
         tools,
     };

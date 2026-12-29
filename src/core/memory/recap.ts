@@ -1,13 +1,11 @@
 import { joinSections } from '../sections';
-import { CHECKPOINT_TOOL, COMPACT_TOOL } from '../tool_names';
-import { renderCheckpoint, renderLastingParts } from './checkpoint';
-import type { SavedCheckpoint } from './checkpoint';
 import { renderLog } from './message_log';
 import type { MessageLog } from './message_log';
 
-export interface Recap {
-    readonly checkpoint: SavedCheckpoint | null;
-    readonly lost: MessageLog;
+export interface FreshStart {
+    readonly note: string;
+    readonly log: MessageLog;
+    readonly transcriptPath: string;
 }
 
 const GAP =
@@ -16,51 +14,36 @@ const GAP =
 const MESSAGES =
     'What you were told before the compaction, word for word, oldest first. Earlier requests may already be done:';
 
-const CURRENT_CHECKPOINT = 'Your checkpoint from just before the compaction:';
+const CLEARED =
+    'You cleared your context, so the conversation and all tool results are gone. Files are as you left them. Read a file again before you edit it.';
 
-const OUTDATED_CHECKPOINT =
-    'Notes from your last checkpoint. You worked on after saving it, so its goal, state and next step are left out, and a fact below may be out of date too:';
+const CLEARED_MESSAGES =
+    'What you were told before you cleared it, word for word, oldest first. Earlier requests may already be done:';
 
-export const REQUESTS_DONE: string = [
-    'Any request from recontext above, to save a checkpoint or to compact, is done.',
-    `Do not call ${CHECKPOINT_TOOL} or ${COMPACT_TOOL} for it, and do not end your turn because of it.`,
-    'Carry on with the work.',
-].join(' ');
+export const REMINDER_DONE =
+    'A context_reminder from before the compaction is out of date. Do not clear your context because of it.';
 
-function renderTitled(title: string, body: string): string | null {
-    if (body === '') {
+function renderMessages(title: string, log: MessageLog): string | null {
+    if (log.messages.length === 0) {
         return null;
     }
 
-    return `${title}\n\n${body}`;
+    return `${title}\n\n${renderLog(log)}`;
 }
 
-function renderLost(lost: MessageLog): string | null {
-    if (lost.messages.length === 0) {
-        return null;
-    }
-
-    return renderTitled(MESSAGES, renderLog(lost));
+export function renderRecap(lost: MessageLog): string {
+    return joinSections([GAP, renderMessages(MESSAGES, lost)]);
 }
 
-function renderSaved(saved: SavedCheckpoint | null): string | null {
-    if (saved === null) {
-        return null;
-    }
-
-    if (saved.isCurrent) {
-        return renderTitled(
-            CURRENT_CHECKPOINT,
-            renderCheckpoint(saved.checkpoint),
-        );
-    }
-
-    return renderTitled(
-        OUTDATED_CHECKPOINT,
-        renderLastingParts(saved.checkpoint),
-    );
-}
-
-export function renderRecap({ checkpoint, lost }: Recap): string {
-    return joinSections([GAP, renderLost(lost), renderSaved(checkpoint)]);
+export function renderFreshStart({
+    note,
+    log,
+    transcriptPath,
+}: FreshStart): string {
+    return joinSections([
+        CLEARED,
+        renderMessages(CLEARED_MESSAGES, log),
+        `Your note:\n\n${note}`,
+        `The conversation before is in ${transcriptPath}, one JSON object per line. Search it for a detail your note lacks. Do not read it whole.`,
+    ]);
 }

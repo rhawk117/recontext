@@ -1,15 +1,13 @@
 import type { EngineInterface, On } from 'claude-code';
 
 import { QUEUED } from '../core/actions';
-import { JUST_COMPACTED } from '../core/context/growth';
-import type { Fields } from '../core/input';
-import { readCheckpoint } from '../core/memory/checkpoint';
+import { JUST_FREED } from '../core/context/growth';
+import { readText } from '../core/input';
 import { queueAction } from './actions';
-import { hasJustCompacted, readContext, setCanResume } from './context';
+import { isJustFreedIn, readContext, setCanResume } from './context';
 import { registerCommand } from './counts';
-import { saveCheckpoint } from './memory';
 import { loadToolUse } from './tool_loading';
-import { CHECKPOINT_SPEC, COMPACT_SPEC } from './tool_specs';
+import { CLEAR_SPEC } from './tool_specs';
 
 const FAILED = {
     result: 'recontext hit an internal error, so nothing was changed. Carry on with the task.',
@@ -19,71 +17,46 @@ const MAIN_ONLY = {
     result: 'This tool manages the main conversation only. Finish your task and report back.',
 };
 
-const INCOMPLETE_CHECKPOINT =
-    'Not saved: goal, state and next must each hold some text.';
+const EMPTY_NOTE = 'Nothing was cleared: the note must hold some text.';
 
-async function answerCheckpoint(
+async function answerClear(
     $: EngineInterface,
-    input: Fields,
+    input: unknown,
 ): Promise<string> {
-    const checkpoint = readCheckpoint(input);
+    const note = readText(input);
 
-    if (checkpoint === null) {
-        return INCOMPLETE_CHECKPOINT;
+    if (note === null) {
+        return EMPTY_NOTE;
     }
 
-    await saveCheckpoint($, checkpoint);
-
-    return 'Saved.';
-}
-
-async function answerCompact(
-    $: EngineInterface,
-    input: Fields,
-): Promise<string> {
-    const checkpoint = readCheckpoint(input);
-
-    if (checkpoint === null) {
-        return INCOMPLETE_CHECKPOINT;
-    }
-
-    const [reading] = await Promise.all([
-        readContext($),
-        saveCheckpoint($, checkpoint),
-    ]);
-
+    const reading = await readContext($);
     const { session } = reading;
 
-    if (hasJustCompacted(reading)) {
+    if (isJustFreedIn(reading)) {
         queueAction({ task: 'resume', session });
 
-        return JUST_COMPACTED;
+        return JUST_FREED;
     }
 
-    queueAction({ task: 'compact', session });
+    queueAction({ task: 'clear', session, note });
 
     return QUEUED;
 }
 
-async function registerSpecs(
+async function registerSpec(
     $: EngineInterface,
     isInteractive: boolean,
 ): Promise<void> {
-    if (!isInteractive) {
-        return;
+    if (isInteractive) {
+        await $.tool.register(CLEAR_SPEC);
     }
-
-    await Promise.all([
-        $.tool.register({ ...CHECKPOINT_SPEC, name: 'checkpoint' }),
-        $.tool.register({ ...COMPACT_SPEC, name: 'compact' }),
-    ]);
 }
 
 export function registerTools(on: On): void {
     on('session.start', async ($, e, next) => {
         setCanResume(e.isInteractive);
         await Promise.all([
-            registerSpecs($, e.isInteractive),
+            registerSpec($, e.isInteractive),
             registerCommand($),
             loadToolUse($),
         ]);
@@ -91,19 +64,11 @@ export function registerTools(on: On): void {
         return next(e);
     });
 
-    on('tool.call', { tool: 'mcp__recontext__checkpoint' }, async ($, e) => {
+    on('tool.call', { tool: 'mcp__recontext__clear' }, async ($, e) => {
         if (e.agentId != null) {
             return MAIN_ONLY;
         }
 
-        return { result: await answerCheckpoint($, e) };
-    }).catch(() => FAILED);
-
-    on('tool.call', { tool: 'mcp__recontext__compact' }, async ($, e) => {
-        if (e.agentId != null) {
-            return MAIN_ONLY;
-        }
-
-        return { result: await answerCompact($, e) };
+        return { result: await answerClear($, e['note']) };
     }).catch(() => FAILED);
 }

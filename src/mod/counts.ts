@@ -1,7 +1,7 @@
 import type { EngineInterface, On } from 'claude-code';
 
 import type { Settings } from '../core/settings';
-import { addCompaction, readCounts, renderCounts } from '../core/usage/counts';
+import { addOne, readCounts, renderCounts } from '../core/usage/counts';
 import type { Counts } from '../core/usage/counts';
 import { renderHeldTools } from '../core/usage/tool_use';
 import { runUnawaited } from './errors';
@@ -10,10 +10,13 @@ import { listHeldTools } from './tool_loading';
 
 const STORE_KEY = 'counts';
 
-export function recordCompaction($: EngineInterface, kind: keyof Counts): void {
+export function recordFreedContext(
+    $: EngineInterface,
+    kind: keyof Counts,
+): void {
     const saving = changeStored($, {
         key: STORE_KEY,
-        change: (stored) => ({ ...addCompaction(readCounts(stored), kind) }),
+        change: (stored) => ({ ...addOne(readCounts(stored), kind) }),
     });
 
     runUnawaited($, saving);
@@ -23,7 +26,7 @@ export async function registerCommand($: EngineInterface): Promise<void> {
     await $.command.register({
         name: 'recontext',
         description:
-            'Show what recontext compacted and which tools it holds back',
+            'Show how often the context was cleared or compacted and which tools recontext holds back',
     });
 }
 

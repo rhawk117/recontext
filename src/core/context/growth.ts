@@ -1,30 +1,32 @@
-import type { Fill } from './fill';
+export type Occasion = 'step' | 'request';
 
-const SMALLEST_HINT_TOKENS = 72_000;
-const HINT_SHARE = 0.25;
-const COMPACT_AGAIN_TOKENS = 20_000;
+const REMINDER_TOKENS = 72_000;
+const CLEAR_AGAIN_TOKENS = 20_000;
+const MOST_UNLISTED = 2;
 
 export const NOT_MEASURED = 0;
 
-export const JUST_COMPACTED =
-    'Your checkpoint is saved. Nothing was compacted, because that has just happened, so the request to compact that you still see is done. Carry on with your next step.';
+export const JUST_FREED =
+    'Nothing was cleared, because your context was freed up a moment ago, so the request to clear it that you still see is done. Carry on with your next step.';
 
-export function isNewWorkHintDue(
-    { tokens, limit }: Fill,
-    settledTokens: number,
-): boolean {
-    return (
-        tokens >= SMALLEST_HINT_TOKENS &&
-        tokens - settledTokens >= limit * HINT_SHARE
-    );
+export function estimateStart(
+    firstTokens: number,
+    listedTokens: number,
+): number {
+    if (firstTokens > listedTokens * MOST_UNLISTED) {
+        return listedTokens;
+    }
+
+    return firstTokens;
 }
 
-export function isJustCompacted(
+export function isReminderDue(tokens: number, settledTokens: number): boolean {
+    return tokens - settledTokens >= REMINDER_TOKENS;
+}
+
+export function isJustFreed(
     tokens: number,
-    compactedTokens: number | null,
+    freedTokens: number | null,
 ): boolean {
-    return (
-        compactedTokens !== null &&
-        tokens - compactedTokens < COMPACT_AGAIN_TOKENS
-    );
+    return freedTokens !== null && tokens - freedTokens < CLEAR_AGAIN_TOKENS;
 }

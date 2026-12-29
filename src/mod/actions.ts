@@ -2,57 +2,64 @@ import type { EngineInterface } from 'claude-code';
 
 import {
     carryOn,
-    COMPACTED,
+    CLEARED,
     describeSkipped,
     NO_ACTION,
-    NOT_COMPACTED,
+    NOT_CLEARED,
     startAction,
 } from '../core/actions';
 import type { Action, ActionState } from '../core/actions';
+import { recordFreedContext } from './counts';
 import { describeError } from './errors';
+import { startOver } from './memory';
 
 let current: ActionState = NO_ACTION;
+let isOwnStep = false;
 
 export function queueAction(action: Action): void {
-    current = { status: 'queued', ...action };
+    current = { status: 'queued', action };
+    isOwnStep = true;
 }
 
-export function noteWork(): void {
-    current = carryOn(current);
+export function endStep(): boolean {
+    const wasOwnStep = isOwnStep;
+
+    isOwnStep = false;
+
+    if (!wasOwnStep) {
+        current = carryOn(current);
+    }
+
+    return wasOwnStep;
 }
 
 export function clearAction(): ActionState {
     const previous = current;
 
     current = NO_ACTION;
+    isOwnStep = false;
 
     return previous;
 }
 
-export function isRunning(): boolean {
-    return current.status === 'running';
-}
-
-async function perform(
-    $: EngineInterface,
-    task: Action['task'],
-): Promise<string> {
-    if (task === 'resume') {
-        return NOT_COMPACTED;
+async function perform($: EngineInterface, action: Action): Promise<string> {
+    if (action.task === 'resume') {
+        return NOT_CLEARED;
     }
 
-    const { skip } = await $.session.compact();
+    const skip = await startOver($, action.note);
 
-    if (skip != null) {
+    if (skip !== null) {
         return describeSkipped(skip);
     }
 
-    $.ui.toast('recontext freed up context');
+    recordFreedContext($, 'clears');
+    $.ui.toast('recontext: Claude cleared its context');
 
-    return COMPACTED;
+    return CLEARED;
 }
 
-function startIn(session: number): Action['task'] | null {
+function startIn(session: number): Action | null {
     if (current.status !== 'queued') {
         return null;
     }
@@ -63,12 +70,12 @@ function startIn(session: number): Action['task'] | null {
         return null;
     }
 
-    return current.task;
+    return current.action;
 }
 
 export async function startQueuedAction(
     $: EngineInterface,
-): Promise<Action['task'] | null> {
+): Promise<Action | null> {
     if (current.status !== 'queued') {
         return null;
     }
@@ -80,9 +87,9 @@ export async function startQueuedAction(
 
 export async function runAction(
     $: EngineInterface,
-    task: Action['task'],
+    action: Action,
 ): Promise<void> {
-    const outcome = await perform($, task).catch((error: unknown) =>
+    const outcome = await perform($, action).catch((error: unknown) =>
         describeSkipped(describeError(error)),
     );
     const { status } = clearAction();

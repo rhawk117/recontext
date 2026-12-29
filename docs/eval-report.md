@@ -107,11 +107,34 @@ The `memory` runs without a compaction are the control that matters: with nothin
 
 Telling the summarizer to skip the messages that recontext puts back was tried and dropped. Summaries got a third shorter, but 24 of 30 `memory` runs were perfect, against 27.
 
+## Clearing against compaction
+
+28 December 2026, the version in which Claude clears its own context with a note. One terminal session has a 200k window and four requests. The first three are jobs of their own, each with six files of about 10.6k tokens. The fourth goes back to the files of the first. The rules stand in the first request, and one changes in the third. "Hooks" is a version with two plain hooks that only puts the user's words back.
+
+|                                   | Clear   | Without  | Hooks    |
+| --------------------------------- | ------- | -------- | -------- |
+| Haiku: perfect                    | 9 of 10 | 7 of 10  | 7 of 10  |
+| Haiku: average cost               | $0.214  | $0.244   | $0.272   |
+| Haiku: median time                | 73 s    | 61 s     | 68 s     |
+| Haiku: sessions with a compaction | 8 of 10 | 10 of 10 | 10 of 10 |
+| Sonnet: perfect                   | 3 of 3  | 3 of 3   | -        |
+| Sonnet: average cost              | $1.66   | $1.76    | -        |
+| Sonnet: median time               | 75 s    | 83 s     | -        |
+| Sonnet: compactions per session   | 0       | 2        | -        |
+
+- **No gain over stock is proven.** The rule set beforehand asked for a lower cost on Haiku with p < 0.05, and it came to 0.19. On Sonnet p is 0.2, and 3 against 3 sessions cannot go below 0.1.
+- **On Haiku it is slower than stock** (p < 0.001) **and cheaper than the hooks** (p = 0.015).
+- **Sonnet used it as intended.** It cleared after each of the first three jobs. Haiku followed 8 of 10 reminders at the second request and 3 of 8 at the third, so most of its sessions still filled up.
+- **The failures without recontext have nothing to do with compaction.** All three left the file name out of a list in the second request, before any compaction.
+- One hooks session waited 900 seconds for an answer about a tool it didn't need. It counts as a failure, and it is why the table has median times. Another left out a space that the check asks for.
+- The cost is what Claude Code shows, compactions included. It leaves out the last request before a clear, so that was added from the transcript.
+- **Without a terminal nothing is cleared, and the note works as before.** On Haiku `memory` was perfect in 10 of 10 runs with recontext and 7 of 10 without (p = 0.21), and `long-read` in 5 of 5 both ways. All three failures broke the rule "one bullet each and nothing else".
+
 ## Decisions
 
 Made by the owner on 28 December 2026:
 
-1. **The tools, checkpoints and nudges stay on by default.** The rule set before the terminal test said to turn them off. The version tested as quiet doesn't exist as a setting.
+1. **The tools, checkpoints and nudges stay on by default.** The rule set before the terminal test said to turn them off. The version tested as quiet doesn't exist as a setting. **Changed later that day:** a `clear` tool with a note Claude writes, and one reminder per 72k tokens, replaced all three. See Clearing against compaction.
 2. **The finder is gone.** Nothing here supported shipping it.
 
 Still open: **long sessions on Opus, and on a 1M window.** That is what many users have, and nothing here answers for it.
@@ -138,4 +161,4 @@ Still open: **long sessions on Opus, and on a 1M window.** That is what many use
 
 Scores, times, costs and p values were computed again from the raw results for this report. The 60 terminal sessions were graded a second time from the files Claude wrote. The ten requests were scored again with the corrected check. The searches for a lost message, the rule in the summary and the calls to `compact` were counted in the traces. Taken over from the notes made at the time are the trim sessions, the files read twice, the unfinished jobs, and the 3 of 28 and 16 of 24.
 
-The raw results and traces (395 MB) are not in the repository, and neither are the scripts for the terminal and ten-request sessions.
+The raw results and traces (395 MB) are not in the repository, and neither are the scripts for the terminal and ten-request sessions. For Clearing against compaction, `evals/data/2026-12-28-terminal.csv` has one row per session.

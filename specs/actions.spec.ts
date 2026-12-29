@@ -3,14 +3,17 @@ import { describe, expect } from 'vitest';
 
 import {
     carryOn,
-    COMPACTED,
+    CLEARED,
     describeSkipped,
     NO_ACTION,
-    NOT_COMPACTED,
+    NOT_CLEARED,
     QUEUED,
     startAction,
 } from '../src/core/actions.ts';
 import type { Action, ActionState } from '../src/core/actions.ts';
+
+const CLEAR: Action = { task: 'clear', session: 7, note: 'Patch auth.ts' };
+const RESUME: Action = { task: 'resume', session: 7 };
 
 describe('actions', { tags: ['core', 'unit'] }, () => {
     test('says when a queued action runs', () => {
@@ -20,9 +23,8 @@ describe('actions', { tags: ['core', 'unit'] }, () => {
     });
 
     test('starts what is queued, only once and only in its own session', () => {
-        const action: Action = { task: 'compact', session: 7 };
-        const queued: ActionState = { status: 'queued', ...action };
-        const running: ActionState = { status: 'running', ...action };
+        const queued: ActionState = { status: 'queued', action: CLEAR };
+        const running: ActionState = { status: 'running', action: CLEAR };
 
         expect(startAction(queued, 7)).toEqual(running);
         expect(startAction(queued, 8)).toEqual({ status: 'none' });
@@ -32,9 +34,9 @@ describe('actions', { tags: ['core', 'unit'] }, () => {
 
     test('drops only a waiting resume when the work goes on', () => {
         const states: ActionState[] = [
-            { status: 'queued', task: 'resume', session: 7 },
-            { status: 'running', task: 'resume', session: 7 },
-            { status: 'queued', task: 'compact', session: 7 },
+            { status: 'queued', action: RESUME },
+            { status: 'running', action: RESUME },
+            { status: 'queued', action: CLEAR },
             NO_ACTION,
         ];
 
@@ -48,12 +50,12 @@ describe('actions', { tags: ['core', 'unit'] }, () => {
 
     test('resumes with what happened', () => {
         expect([
-            COMPACTED,
-            NOT_COMPACTED,
+            CLEARED,
+            NOT_CLEARED,
             describeSkipped('a hook said no'),
         ]).toEqual([
-            'The conversation was compacted, and what you saved is back in your context. Carry on from there.',
-            'Your turn ended, but nothing was compacted, because that had just happened. Carry on with your next step.',
+            'Your context was cleared, so any request above to clear it is done. Carry on with the next step in your note.',
+            'Your turn ended, but nothing was cleared, because your context had just been freed up. Carry on with your next step.',
             'The context was left as it was: a hook said no. Carry on with your next step.',
         ]);
     });
