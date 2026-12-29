@@ -159,13 +159,9 @@ Claude Code sends the description of every loaded tool with each request. recont
 - Claude Code already holds some tools back by itself. recontext leaves those alone, so what it saves depends on your version.
 - Some reports say that a subagent with its own `tools` list can't load a held-back tool. If one of yours breaks, set `unusedDays` to `0`.
 
-## Commands you can run
+## The command you can run
 
 `/recontext` shows how often Claude cleared its context, and how many compactions were automatic and how many were yours. It also lists the tools held back and how many tokens that saves. Only counts, tool names and dates are stored.
-
-`/recontext:flight-plan`, followed by your request, has Claude settle what done means and how to prove it, pick one of eight routes, work in pieces that one check can settle, and test the result against everything you said. The routes are an answer, a fault, something new, a refactor, a review, a decision, a text, and a change to files or systems in use.
-
-Only you can start the flight plan. In our tests Claude did no better with it than without, so it doesn't take up context until you call it. To let Claude start it by itself, delete `disable-model-invocation` from `skills/flight-plan/SKILL.md`.
 
 ## Options
 

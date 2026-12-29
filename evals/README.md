@@ -38,7 +38,6 @@ Use `--tag coding` for the coding sessions, `--case long-read` for one case and 
 | `house-style`  | One long request with 15 small wishes for the files at the end, two of them changed later, then 20 files. How many of the wishes hold after several compactions                                    |
 | `long-brief`   | One request of 6,500 characters with a list and a dozen phone calls, then 18 files. Do the details from the middle of a long message survive several compactions                                   |
 | `nothing-else` | One long request for eight small files and a one-word answer, each with "only" or "nothing else", then 20 files. Does Claude leave out headings, labels and other habits after several compactions |
-| `flight-plan`  | A user asks for a retry that would charge customers twice. The run with recontext goes through the skill, and the one without gets the same words as plain text                                    |
 
 ## Coding sessions
 
