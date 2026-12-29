@@ -10,16 +10,18 @@ On Linux and WSL, install `bubblewrap` and `socat` first. Claude Code needs them
 mkdir -p ~/.cache/recontext-evals
 export TMPDIR=~/.cache/recontext-evals
 
-claude plugin eval . --scaffold --threshold 0.8 \
+claude --settings '{"env":{"CLAUDE_CODE_AUTO_COMPACT_WINDOW":"100000","CLAUDE_AUTOCOMPACT_PCT_OVERRIDE":""}}' \
+    plugin eval . --scaffold --threshold 0.8 \
     --model claude-haiku-5-5 --judge-model claude-sonnet-5-6 \
-    --tag parts --allow-tools Bash Write Edit \
-    --settings '{"env":{"CLAUDE_CODE_AUTO_COMPACT_WINDOW":"100000","CLAUDE_AUTOCOMPACT_PCT_OVERRIDE":""}}'
+    --tag parts --allow-tools Bash Write Edit
 ```
 
 Use `--tag coding` for the coding sessions, `--case long-read` for one case and `--runs 1` for a quick look.
 
 - **`TMPDIR`**: on Linux, Claude Code 2.1.358 makes the workspace read-only for shell commands when it sits in `/tmp`, and most cases then fail.
-- **`--settings`**: with a 100k window Claude Code compacts at about 65k tokens, so the long cases compact several times. The default window needs far longer sessions for that. Don't export these variables in the shell instead, because the `env` in your own `settings.json` silently wins over them. Afterwards check that `was-compacted` passed.
+- **`--settings`**: it goes before `plugin eval`, which rejects it as its own option. With a 100k window Claude Code compacts at about 65k tokens, so the long cases compact several times. The default window needs far longer sessions for that. Don't export these variables in the shell instead, because the `env` in your own `settings.json` silently wins over them. Afterwards check that `was-compacted` passed.
+- **`--keep-temp`**: add it to keep the traces under `TMPDIR`. Without it they are deleted, and only the scores are left.
+- **Docker Desktop**: at every start it makes `~/.docker/contexts` a symbolic link, and then no run with `Bash` starts. Each one ends after 0 turns with an error about the credential store. Remove the link first.
 - **`node_modules`**: once `bun install` has run, every run stops with `E2BIG: argument list too long`. Use a checkout without packages:
 
   ```bash
