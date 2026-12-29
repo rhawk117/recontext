@@ -2,8 +2,8 @@
 
 # recontext
 
-**After a compaction, Claude works from a summary of what you said. recontext gives it your own words back.**<br>
-A Claude Code mod for context management. It puts your messages back after every compaction, lets Claude clear its own context with a note it writes, and stops loading built-in tools you never use.
+**Claude clears its own context between two pieces of work, and gets your own words back every time.**<br>
+A Claude Code mod for context management. It tells Claude what a long conversation costs, lets it start again with a note of its own, and puts your messages back word for word after every clear and every compaction. It also stops loading built-in tools you never use.
 
 [![CI](https://img.shields.io/github/actions/workflow/status/rhawk117/recontext/ci.yml?event=pull_request&label=CI&logo=githubactions&logoColor=white)](https://github.com/rhawk117/recontext/actions/workflows/ci.yml)
 [![Code scanning](https://img.shields.io/github/actions/workflow/status/rhawk117/recontext/code-scanning.yml?event=push&label=code%20scanning&logo=githubactions&logoColor=white)](https://github.com/rhawk117/recontext/actions/workflows/code-scanning.yml)
@@ -12,7 +12,7 @@ A Claude Code mod for context management. It puts your messages back after every
 
 [![Claude Code plugin](https://img.shields.io/badge/Claude%20Code-plugin-D97757?logo=claude&logoColor=white)](https://code.claude.com/docs/en/plugins)
 [![Needs Claude Code 2.1.345](https://img.shields.io/badge/needs-2.1.345%2B-D97757?logo=claude&logoColor=white)](#install)
-[![Eval sessions](https://img.shields.io/badge/eval%20sessions-940-6E56CF)](docs/eval-report.md)
+[![Eval sessions](https://img.shields.io/badge/eval%20sessions-1%2C200-6E56CF)](docs/eval-report.md)
 [![Tools](https://img.shields.io/badge/tools-1-6E56CF)](#claudes-tool)
 [![npm packages shipped](https://img.shields.io/badge/npm%20packages%20shipped-0-6E56CF)](#install)
 
@@ -31,7 +31,7 @@ A Claude Code mod for context management. It puts your messages back after every
 <div align="center">
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="docs/images/results-dark.svg">
-<img src="docs/images/results-light.svg" width="800" alt="Bar chart of runs that passed every check after seven compactions. With recontext 87%, 131 of 150 runs. Stock Claude Code 65%, 77 of 119 runs.">
+<img src="docs/images/results-light.svg" width="800" alt="Bar chart of runs that passed every check after seven compactions. With recontext 89%, 177 of 200 runs. Stock Claude Code 69%, 145 of 209 runs.">
 </picture>
 
 <sub>The same job, with and without recontext. <a href="#results">Results</a> has the rest, including what these tests don't show.</sub>
@@ -40,24 +40,25 @@ A Claude Code mod for context management. It puts your messages back after every
 
 ## Why it exists
 
-When a conversation gets long, Claude Code replaces most of it with a summary. Your rules are in there too, reworded or left out. Two studies measured what that costs:
+When a conversation gets long, Claude Code replaces most of it with a summary, also in the middle of a job. Your rules are in there too, reworded or left out. Studies measured what that costs, and what clearing at a better moment saves:
 
 - In [Governance Decay](https://arxiv.org/html/2606.22528v2), compaction raised the rate of rule violations from 0% to 30% over 1,323 runs. Putting the rules back word for word returned it to 0%.
 - In [Lost in Context Compaction](https://arxiv.org/html/2608.11242), summaries kept 17% of the side constraints on average. Keeping them in a list of their own saved over 90%.
+- In [CTXAgent](https://arxiv.org/pdf/2610.34425), Opus 5.5 could replace its history with its own summary whenever it wanted. It did so between tasks, and cost fell by 43% on mixed sessions and 16% on hard ones, with about the same success.
 
-recontext does that for Claude Code sessions. You don't have to mark anything as important or keep a notes file, because it saves what you type as you type it.
+recontext brings both to Claude Code: Claude picks the moment, and your words come back either way. You don't have to mark anything as important or keep a notes file, because recontext saves what you type as you type it.
 
 ## What it fixes
 
-| What goes wrong                                                            | What recontext does                                                                                |
-| -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| A rule from your first message is now half a line in a summary             | Puts back what you typed word for word, with the time you sent it                                  |
-| Claude forgets what you picked in a dialog, or why you refused a tool call | Saves both and puts them back with your messages                                                   |
-| A subagent compacts and loses its brief                                    | Gives the subagent its own instructions back                                                       |
-| A summary Claude doesn't control replaces the whole conversation           | Gives Claude a `clear` tool, so that it can start again with a note of its own                     |
-| Claude doesn't know what a long conversation costs                         | Tells it now and then, in tokens and dollars, next to the cost of a clear and a compaction         |
-| You start something new on top of an old, full conversation                | Has Claude decide whether it is separate work, and clear first if it is                            |
-| Descriptions of tools you never use go out with every request              | Holds back built-in tools you haven't used for 30 days. Claude can still find them with one search |
+| What goes wrong                                                                    | What recontext does                                                                                |
+| ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| The window fills up and a summary Claude doesn't control replaces the conversation | Gives Claude a `clear` tool, so that it can start again with a note of its own before that happens |
+| Claude doesn't know what a long conversation costs                                 | Tells it now and then, in tokens and dollars, next to the cost of a clear and a compaction         |
+| You start something new on top of an old, full conversation                        | Has Claude decide whether it is separate work, and clear first if it is                            |
+| A rule from your first message is now half a line in a summary                     | Puts back what you typed word for word, with the time you sent it                                  |
+| Claude forgets what you picked in a dialog, or why you refused a tool call         | Saves both and puts them back with your messages                                                   |
+| A subagent compacts and loses its brief                                            | Gives the subagent its own instructions back                                                       |
+| Descriptions of tools you never use go out with every request                      | Holds back built-in tools you haven't used for 30 days. Claude can still find them with one search |
 
 ```mermaid
 flowchart LR
@@ -89,22 +90,39 @@ claude --plugin-dir .
 
 ## Results
 
-About 1,200 scored sessions compared recontext with stock Claude Code. The clearest differences came from these two tests:
+About 1,200 scored sessions compared recontext with stock Claude Code.
 
-| Test, on Haiku 5.5 with a 100k window                     | recontext  | Stock     | p       |
-| --------------------------------------------------------- | ---------- | --------- | ------- |
-| 30 files, then work under your rules, after 7 compactions | 131 of 150 | 77 of 119 | < 0.001 |
-| One long, messy request in a real terminal                | 13 of 15   | 7 of 15   | 0.05    |
+### Claude clears by itself
 
-The numbers are sessions that passed every check. In the first test about one run in three went wrong without recontext, and about one in eight with it. Putting your words back added about 2% to the cost there.
+Each session ran in a real terminal with a 200k window and four requests: three separate jobs, then one that goes back to the first. The numbers are recontext / stock.
 
-What the tests don't show:
+|                            | Opus 5.6      | Sonnet 5.6    | Haiku 5.5     |
+| -------------------------- | ------------- | ------------- | ------------- |
+| Sessions with each         | 5             | 3             | 10            |
+| Passed every check         | 5 / 5         | 3 / 3         | 9 / 7         |
+| Compactions in all of them | 0 / 8         | 0 / 6         | 9 / 10        |
+| Average cost               | $2.96 / $3.28 | $1.66 / $1.76 | $0.21 / $0.24 |
+| Median time                | 88 s / 96 s   | 75 s / 83 s   | 73 s / 61 s   |
 
-- Nearly all of the gain comes from one rule about format, "one bullet each and nothing else". Other mistakes were about as common with recontext (9 of 150 runs) as without (6 of 119).
-- The 150 runs cover five versions. The current one passed 25 of 30, which is not enough by itself to rule out chance (p = 0.08).
-- Opus 5.6 passed all 12 of its runs of the first test, 7 with recontext and 5 without. Sessions on a 1M window have not been tested.
-- Up to version 0.2.1 Claude was told to save checkpoints and to compact. That showed no gain, and in the terminal it took time: 151 seconds per session, against 119 with only your words put back and 104 without recontext.
-- `clear` has replaced both. It has not been proven to beat stock Claude Code yet, but it looks a little cheaper. In a terminal, with four requests per session, it cost 12% less on Haiku, 6% less on Sonnet and 10% less on Opus, and each of these can be chance (p = 0.19 to 0.21). With it 9 of 10 sessions were perfect on Haiku and 7 of 10 without, and on Sonnet and Opus all of them either way. Sonnet and Opus never ran into a compaction with it. Haiku took longer, 73 seconds against 61.
+Opus and Sonnet cleared between all their jobs and never ran into a compaction. With recontext, sessions cost 10% less on Opus, 6% less on Sonnet and 12% less on Haiku.
+
+### Your rules survive a compaction
+
+| Test, on Haiku 5.5 with a 100k window                     | recontext  | Stock      | p       |
+| --------------------------------------------------------- | ---------- | ---------- | ------- |
+| 30 files, then work under your rules, after 7 compactions | 177 of 200 | 145 of 209 | < 0.001 |
+| One long, messy request in a real terminal                | 13 of 15   | 7 of 15    | 0.05    |
+
+The numbers are sessions that passed every check. In the first test about three runs in ten went wrong without recontext, and about one in nine with it. Putting your words back added about 2% to the cost there.
+
+### What the tests don't show
+
+- **The saving from clearing is not proven yet.** It points the same way on all three models, but on each one it can be chance (p = 0.19 to 0.21). Together they give p = 0.06, a test that was not planned beforehand.
+- **Haiku clears less reliably.** It passed over 7 of 18 reminders that came with a separate job, so 8 of its 10 sessions still ran into a compaction. They also took longer than stock.
+- Nearly all of the gain after a compaction comes from one rule about format, "one bullet each and nothing else". Other mistakes were about as common with recontext (11 of 200 runs) as without (8 of 209).
+- The 200 runs cover every version. The note used now passed 71 of 80.
+- Opus 5.6 passed all 12 of its runs of the rules test, 7 with recontext and 5 without, so no gain could show there. Sessions on a 1M window have not been tested.
+- Up to version 0.2.1 Claude was told to save checkpoints and to compact. That showed no gain and took time, so `clear` has replaced both.
 
 [docs/eval-report.md](docs/eval-report.md) has every comparison, also the ones recontext lost, and [evals/README.md](evals/README.md) explains how to run them yourself. [docs/evidence.md](docs/evidence.md) gives the research behind each choice, what argues against it, and what nobody has measured.
 
@@ -206,7 +224,7 @@ Set these up once on GitHub:
 To release while `main` only takes pull requests:
 
 1. Raise the version in `package.json` and `.claude-plugin/plugin.json` in a pull request and merge it.
-2. Push a tag with that version, such as `v0.2.1`, on the merged commit.
+2. Push a tag with that version, such as `v0.3.0`, on the merged commit.
 3. Run Release with `recover`.
 
 The choices `patch`, `minor` and `major` do all of that in one run, but they push to `main` and fail unless GitHub Actions may bypass its protection.

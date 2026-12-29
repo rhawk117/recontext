@@ -2,6 +2,8 @@
 
 Newest first. Two comparisons are from 28 December: clearing against compaction, and two plain hooks against the mod. Everything after them is the round of 24 to 26 December, with its figures unchanged.
 
+**All `memory` runs together,** both rounds and every version: 177 of 200 were perfect with recontext and 145 of 209 without (p < 0.001). With the note used now it is 71 of 80. A mistake other than the rule "one bullet each and nothing else" turned up in 11 of 200 and 8 of 209.
+
 ## Clearing against compaction
 
 28 December 2026, the version in which Claude clears its own context with a note. One terminal session has a 200k window and four requests. The first three are jobs of their own, each with six files of about 10.6k tokens. The fourth goes back to the files of the first. The rules stand in the first request, and one changes in the third. "Hooks" is a version with two plain hooks that only puts the user's words back.
