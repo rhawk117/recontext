@@ -195,7 +195,7 @@ Made by the owner on 28 December 2026:
 1. **The tools, checkpoints and nudges stay on by default.** The rule set before the terminal test said to turn them off. The version tested as quiet doesn't exist as a setting. _Reversed later on 28 December, see 3._
 2. **The finder is gone.** Nothing here supported shipping it.
 3. **The mod stays, and Claude clears its own context.** The owner had first decided to shrink recontext to putting the user's words back, and by the rule set beforehand two hooks could replace it. But hooks can't clear the context. A `clear` tool with a note Claude writes, and one reminder per 72k tokens, replaced the `checkpoint` and `compact` tools, the nudges and the hint about new work.
-4. **`flight-plan` goes.** Not carried out yet.
+4. **`flight-plan` goes.** It won only the case written around its strong point, and there at 77% more cost. Commit `2906b26` still has the skill and its case.
 
 Still open: **long sessions on Opus, and on a 1M window.** That is what many users have, and nothing here answers for it.
 
