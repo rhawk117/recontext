@@ -1,72 +1,55 @@
-import { test } from '@fast-check/vitest';
+import { fc, test } from '@fast-check/vitest';
 import { describe, expect } from 'vitest';
 
 import {
-    isJustCompacted,
-    isNewWorkHintDue,
-    JUST_COMPACTED,
+    estimateStart,
+    isJustFreed,
+    isReminderDue,
+    JUST_FREED,
     NOT_MEASURED,
 } from '../../src/core/context/growth.ts';
 
-const LIMIT = 400_000;
+const MOST_TOKENS = 1_000_000;
+
+describe('isReminderDue', { tags: ['core', 'property'] }, () => {
+    test.prop([fc.nat({ max: MOST_TOKENS }), fc.nat({ max: MOST_TOKENS })], {
+        examples: [
+            [72_000, 0],
+            [71_999, 0],
+            [152_000, 80_000],
+            [80_000, 90_000],
+        ],
+    })('comes once 72k tokens were added', (tokens, settled) => {
+        expect(isReminderDue(tokens, settled)).toBe(tokens >= settled + 72_000);
+    });
+});
 
 describe('growth', { tags: ['core', 'unit'] }, () => {
-    const hintCases = [
-        { name: 'too small', tokens: 71_999, settled: 0, limit: 1, due: false },
-        {
-            name: 'just big enough',
-            tokens: 72_000,
-            settled: 0,
-            limit: 1,
-            due: true,
-        },
-        {
-            name: 'under a quarter more',
-            tokens: 199_999,
-            settled: 100_000,
-            limit: LIMIT,
-            due: false,
-        },
-        {
-            name: 'a quarter more',
-            tokens: 200_000,
-            settled: 100_000,
-            limit: LIMIT,
-            due: true,
-        },
-        {
-            name: 'shrunk',
-            tokens: 80_000,
-            settled: 90_000,
-            limit: LIMIT,
-            due: false,
-        },
-    ];
-
-    test.each(hintCases)(
-        'asks about new work: $name',
-        ({ tokens, settled, limit, due }) => {
-            expect(isNewWorkHintDue({ tokens, limit }, settled)).toBe(due);
-        },
-    );
-
-    test('takes a compaction as fresh until 20k tokens have come since', () => {
+    test('trusts the first answer, but not in a resumed conversation', () => {
         expect([
-            isJustCompacted(78_000, 77_000),
-            isJustCompacted(96_999, 77_000),
-            isJustCompacted(97_000, 77_000),
-            isJustCompacted(0, 77_000),
-            isJustCompacted(5000, null),
+            estimateStart(41_000, 32_000),
+            estimateStart(64_000, 32_000),
+            estimateStart(64_001, 32_000),
+        ]).toEqual([41_000, 64_000, 32_000]);
+    });
+
+    test('takes the context as just freed until 20k tokens have come since', () => {
+        expect([
+            isJustFreed(78_000, 77_000),
+            isJustFreed(96_999, 77_000),
+            isJustFreed(97_000, 77_000),
+            isJustFreed(0, 77_000),
+            isJustFreed(5000, null),
         ]).toEqual([true, true, false, true, false]);
     });
 
-    test('takes a compaction as fresh while its size is not known yet', () => {
-        expect(isJustCompacted(NOT_MEASURED, NOT_MEASURED)).toBe(true);
+    test('takes the context as just freed while its size is not known yet', () => {
+        expect(isJustFreed(NOT_MEASURED, NOT_MEASURED)).toBe(true);
     });
 
-    test('says that the old request to compact is done', () => {
-        expect(JUST_COMPACTED).toBe(
-            'Your checkpoint is saved. Nothing was compacted, because that has just happened, so the request to compact that you still see is done. Carry on with your next step.',
+    test('says that the old request to clear is done', () => {
+        expect(JUST_FREED).toBe(
+            'Nothing was cleared, because your context was freed up a moment ago, so the request to clear it that you still see is done. Carry on with your next step.',
         );
     });
 });

@@ -1,29 +1,35 @@
-export interface Action {
-    readonly task: 'compact' | 'resume';
-    readonly session: number;
-}
+export type Action =
+    | {
+          readonly task: 'clear';
+          readonly session: number;
+          readonly note: string;
+      }
+    | { readonly task: 'resume'; readonly session: number };
 
 export type ActionState =
     | { readonly status: 'none' }
-    | ({ readonly status: 'queued' | 'running' } & Action);
+    | {
+          readonly status: 'queued' | 'running';
+          readonly action: Action;
+      };
 
 export const NO_ACTION: ActionState = { status: 'none' };
 
 export const QUEUED =
     'Queued. End your turn now with one short line. This runs once your turn has ended and no background agent is working, and then you are resumed.';
 
-export const COMPACTED =
-    'The conversation was compacted, and what you saved is back in your context. Carry on from there.';
+export const CLEARED =
+    'Your context was cleared, so any request above to clear it is done. Carry on with the next step in your note.';
 
-export const NOT_COMPACTED =
-    'Your turn ended, but nothing was compacted, because that had just happened. Carry on with your next step.';
+export const NOT_CLEARED =
+    'Your turn ended, but nothing was cleared, because your context had just been freed up. Carry on with your next step.';
 
 export function startAction(state: ActionState, session: number): ActionState {
     if (state.status !== 'queued') {
         return state;
     }
 
-    if (state.session !== session) {
+    if (state.action.session !== session) {
         return NO_ACTION;
     }
 
@@ -31,7 +37,7 @@ export function startAction(state: ActionState, session: number): ActionState {
 }
 
 export function carryOn(state: ActionState): ActionState {
-    if (state.status === 'queued' && state.task === 'resume') {
+    if (state.status === 'queued' && state.action.task === 'resume') {
         return NO_ACTION;
     }
 

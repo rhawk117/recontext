@@ -1,10 +1,8 @@
 import type { EngineInterface, On, PromptSubmitInput } from 'claude-code';
 
 import { readContent, readText } from '../core/input';
-import type { Settings } from '../core/settings';
 import { isOwnTool } from '../core/tool_names';
 import { clearAction, noteWork, runAction, startQueuedAction } from './actions';
-import { findNewWorkHint, findNudge, readContext } from './context';
 import { runUnawaited } from './errors';
 import { logAgentTask } from './memory';
 import {
@@ -13,19 +11,19 @@ import {
     recordRefusal,
     startsTurn,
 } from './recording';
+import { findReminder } from './reminder';
 import { markUsed } from './tool_loading';
 
 function addContext(
     prompt: PromptSubmitInput,
-    hint: string,
+    reminder: string,
 ): PromptSubmitInput {
-    return { ...prompt, context: [...(prompt.context ?? []), hint] };
+    return { ...prompt, context: [...(prompt.context ?? []), reminder] };
 }
 
 async function followStep(
     $: EngineInterface,
     tools: readonly string[],
-    settings: Settings,
 ): Promise<string | null> {
     if (tools.some((tool) => isOwnTool(tool))) {
         return null;
@@ -33,10 +31,10 @@ async function followStep(
 
     noteWork();
 
-    return findNudge(await readContext($), settings);
+    return findReminder($, 'step');
 }
 
-function registerTurnHooks(on: On, settings: Settings): void {
+function registerTurnHooks(on: On): void {
     on('classic.PostToolBatch', async ($, e, next) => {
         const tools = e.tool_calls.map((call) => call.tool_name);
 
@@ -46,18 +44,18 @@ function registerTurnHooks(on: On, settings: Settings): void {
             return next(e);
         }
 
-        const [answer, nudge] = await Promise.all([
+        const [answer, reminder] = await Promise.all([
             next(e),
-            followStep($, tools, settings),
+            followStep($, tools),
         ]);
 
-        if (nudge === null) {
+        if (reminder === null) {
             return answer;
         }
 
         return {
             ...answer,
-            additionalContext: [...(answer.additionalContext ?? []), nudge],
+            additionalContext: [...(answer.additionalContext ?? []), reminder],
         };
     }).catch((_api, e, next) => next(e));
 
@@ -84,10 +82,10 @@ function registerTurnHooks(on: On, settings: Settings): void {
     );
 
     on('session.state', { status: 'idle' }, async ($, e, next) => {
-        const task = await startQueuedAction($);
+        const action = await startQueuedAction($);
 
-        if (task !== null) {
-            runUnawaited($, runAction($, task));
+        if (action !== null) {
+            runUnawaited($, runAction($, action));
         }
 
         return next(e);
@@ -105,8 +103,10 @@ function registerUserHooks(on: On): void {
 
             clearAction();
 
-            const hint = startsTurn(e) ? await findNewWorkHint($) : null;
-            const prompt = hint === null ? e : addContext(e, hint);
+            const reminder = startsTurn(e)
+                ? await findReminder($, 'request')
+                : null;
+            const prompt = reminder === null ? e : addContext(e, reminder);
             const entered = await next(prompt);
 
             if (entered.drop == null) {
@@ -151,7 +151,7 @@ function registerUserHooks(on: On): void {
     ).catch((_api, e, next) => next(e));
 }
 
-export function registerHooks(on: On, settings: Settings): void {
-    registerTurnHooks(on, settings);
+export function registerHooks(on: On): void {
+    registerTurnHooks(on);
     registerUserHooks(on);
 }

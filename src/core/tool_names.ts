@@ -1,11 +1,6 @@
 const PREFIX = 'mcp__recontext__';
 
-export const CHECKPOINT_TOOL = 'mcp__recontext__checkpoint';
-export const COMPACT_TOOL = 'mcp__recontext__compact';
-
-export function isSavingTool(tool: string): boolean {
-    return tool === CHECKPOINT_TOOL || tool === COMPACT_TOOL;
-}
+export const CLEAR_TOOL = 'mcp__recontext__clear';
 
 export function isOwnTool(tool: string): boolean {
     return tool.startsWith(PREFIX);

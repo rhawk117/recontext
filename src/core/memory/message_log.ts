@@ -25,7 +25,7 @@ function cutMiddle(text: string, kept: number): string {
     return `${text.slice(0, kept)}${GAP}${text.slice(-kept)}`;
 }
 
-function countCharacters(messages: readonly LoggedMessage[]): number {
+export function countCharacters(messages: readonly LoggedMessage[]): number {
     return messages.reduce((total, { text }) => total + text.length, 0);
 }
 

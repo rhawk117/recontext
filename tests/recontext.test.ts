@@ -22,17 +22,107 @@ const REFUSAL: EventOf['session.append'] = {
 };
 
 describe('recontext', () => {
-    test('nudges once per level, after a step', async ($, on) => {
-        fakeHost(on, { tokens: 90_000 });
+    test('reminds Claude once per stretch of growth, after a step', async ($, on) => {
+        const host = fakeHost(on, { tokens: 90_000 });
+
         await $.session.start(SESSION);
 
         const first = await $.classic.PostToolBatch(STEP);
+
+        host.context.tokens = 161_999;
+
         const second = await $.classic.PostToolBatch(STEP);
 
+        host.context.tokens = 162_000;
+
+        const third = await $.classic.PostToolBatch(STEP);
+
+        expect(first.additionalContext).toEqual([
+            expect.stringMatching(
+                /^<context_reminder>\nYour context holds 90k/u,
+            ),
+        ]);
         expect(first.additionalContext?.[0]).toContain(
-            'mcp__recontext__compact',
+            'restart at about 31k tokens with your note',
+        );
+        expect(first.additionalContext?.[0]).toContain(
+            'costs the user about $',
         );
         expect(second.additionalContext).toBeUndefined();
+        expect(third.additionalContext?.[0]).toContain('holds 162k tokens');
+    });
+
+    test('reminds Claude with a prompt, but only once', async ($, on) => {
+        const host = fakeHost(on, { tokens: 80_000 });
+
+        await $.session.start(SESSION);
+        await $.prompt.submit(TYPED);
+        await $.prompt.submit(TYPED);
+
+        expect(host.reminders).toEqual([
+            expect.stringContaining('<context_reminder>'),
+        ]);
+    });
+
+    test('counts the restart from the first answer of the session', async ($, on) => {
+        const host = fakeHost(on, { tokens: 40_000 });
+
+        await $.session.start(SESSION);
+        await $.classic.PostToolBatch(STEP);
+        host.context.tokens = 120_000;
+
+        const answer = await $.classic.PostToolBatch(STEP);
+
+        expect(answer.additionalContext?.[0]).toContain(
+            'restart at about 41k tokens with your note',
+        );
+    });
+
+    test('reminds Claude at a new request although a step just did', async ($, on) => {
+        const host = fakeHost(on, { tokens: 90_000 });
+
+        await $.session.start(SESSION);
+        await $.classic.PostToolBatch(STEP);
+        await $.prompt.submit(TYPED);
+
+        const next = await $.classic.PostToolBatch(STEP);
+
+        expect(host.reminders).toHaveLength(1);
+        expect(next.additionalContext).toBeUndefined();
+    });
+
+    test('stays quiet while the context is small', async ($, on) => {
+        fakeHost(on, { tokens: 60_000 });
+        await $.session.start(SESSION);
+
+        const answer = await $.classic.PostToolBatch(STEP);
+
+        expect(answer.additionalContext).toBeUndefined();
+    });
+
+    test('counts growth from the first answer after a compaction', async ($, on) => {
+        const host = fakeHost(on, { tokens: 60_000 });
+
+        await $.session.start(SESSION);
+        await $.session.compact({ trigger: 'auto', messages: [SUMMARY] });
+        host.context.tokens = 55_000;
+        await $.classic.PostToolBatch(STEP);
+        host.context.tokens = 126_000;
+        await $.prompt.submit(TYPED);
+
+        expect(host.reminders).toEqual([]);
+    });
+
+    test('puts back what the user typed after a compaction', async ($, on) => {
+        const host = fakeHost(on, { tokens: 60_000 });
+
+        await $.session.start(SESSION);
+        await $.prompt.submit(TYPED);
+        await $.session.compact({ trigger: 'auto', messages: [SUMMARY] });
+
+        expect(host.instructions.join('')).toContain('Keep every limit');
+        expect(host.notes.join('')).toContain('do not rename anything');
+        expect(host.notes.join('')).toContain('is out of date');
     });
 
     test('asks a headless run for nothing and puts the user back', async ($, on) => {
@@ -45,31 +135,10 @@ describe('recontext', () => {
 
         await $.session.compact({ trigger: 'auto', messages: [SUMMARY] });
 
-        expect(host.tools).toEqual([]);
+        expect([host.tools, host.reminders]).toEqual([[], []]);
         expect(answer.additionalContext).toBeUndefined();
         expect(host.notes.join('')).toContain('do not rename anything');
-        expect(host.notes.join('')).not.toContain('request from recontext');
-    });
-
-    test('stays quiet while there is room', async ($, on) => {
-        fakeHost(on, { tokens: 60_000 });
-        await $.session.start(SESSION);
-
-        const answer = await $.classic.PostToolBatch(STEP);
-
-        expect(answer.additionalContext).toBeUndefined();
-    });
-
-    test('follows a lowered compaction point', async ($, on) => {
-        fakeHost(on, {
-            tokens: 70_000,
-            variables: { CLAUDE_AUTOCOMPACT_PCT_OVERRIDE: '70' },
-        });
-        await $.session.start(SESSION);
-
-        const answer = await $.classic.PostToolBatch(STEP);
-
-        expect(answer.additionalContext?.[0]).toContain('Compact at the end');
+        expect(host.notes.join('')).not.toContain('context_reminder');
     });
 
     test('saves what the user picks in a dialog and why they refuse', async ($, on) => {
@@ -87,17 +156,5 @@ describe('recontext', () => {
 
         expect(host.notes.join('')).toContain('Answer: Redis');
         expect(host.notes.join('')).toContain('use pnpm');
-    });
-
-    test('asks about separate work once per stretch of growth', async ($, on) => {
-        const host = fakeHost(on, { tokens: 80_000 });
-
-        await $.session.start(SESSION);
-        await $.prompt.submit(TYPED);
-        host.context.tokens = 95_000;
-        await $.prompt.submit(TYPED);
-
-        expect(host.hints).toHaveLength(1);
-        expect(host.hints[0]).toContain('separate from the work so far');
     });
 });
