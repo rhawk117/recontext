@@ -111,7 +111,7 @@ Telling the summarizer to skip the messages that recontext puts back was tried a
 
 Made by the owner on 28 December 2026:
 
-1. **The tools, checkpoints and nudges stay on by default.** The rule set before the terminal test said to turn them off. The version tested as quiet doesn't exist as a setting.
+1. **The tools, checkpoints and nudges stay on by default.** The rule set before the terminal test said to turn them off. The version tested as quiet doesn't exist as a setting. **Changed later that day:** a `clear` tool with a note Claude writes, and one reminder per 72k tokens, replaced all three. That has not been compared with anything yet.
 2. **The finder is gone.** Nothing here supported shipping it.
 
 Still open: **long sessions on Opus, and on a 1M window.** That is what many users have, and nothing here answers for it.

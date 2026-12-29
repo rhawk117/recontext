@@ -34,7 +34,7 @@ Pick the row by what the user needs at the end, not by the words they used. A re
 - Work in pieces small enough that one check settles each. Do one, check it, then start the next.
 - Keep the decisions here and send the reading out: give broad searches and long logs to a subagent with one question and the form of answer you want. Do small or connected work yourself.
 - Go back to the frame when a fact contradicts the plan, the same fix fails twice, or a piece outgrows what you framed. Tell the user if Done or a limit has to change.
-- The moment to call `mcp__recontext__compact` is between two pieces of work.
+- The moment to call `mcp__recontext__clear` is between two pieces of work.
 
 </work>
 

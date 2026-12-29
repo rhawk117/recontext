@@ -3,7 +3,7 @@
 # recontext
 
 **After a compaction, Claude works from a summary of what you said. recontext gives it your own words back.**<br>
-A Claude Code mod for context management. It puts your messages back after every compaction, tells Claude when to save its notes and compact, and stops loading built-in tools you never use.
+A Claude Code mod for context management. It puts your messages back after every compaction, lets Claude clear its own context with a note it writes, and stops loading built-in tools you never use.
 
 [![CI](https://img.shields.io/github/actions/workflow/status/rhawk117/recontext/ci.yml?event=pull_request&label=CI&logo=githubactions&logoColor=white)](https://github.com/rhawk117/recontext/actions/workflows/ci.yml)
 [![Code scanning](https://img.shields.io/github/actions/workflow/status/rhawk117/recontext/code-scanning.yml?event=push&label=code%20scanning&logo=githubactions&logoColor=white)](https://github.com/rhawk117/recontext/actions/workflows/code-scanning.yml)
@@ -13,7 +13,7 @@ A Claude Code mod for context management. It puts your messages back after every
 [![Claude Code plugin](https://img.shields.io/badge/Claude%20Code-plugin-D97757?logo=claude&logoColor=white)](https://code.claude.com/docs/en/plugins)
 [![Needs Claude Code 2.1.345](https://img.shields.io/badge/needs-2.1.345%2B-D97757?logo=claude&logoColor=white)](#install)
 [![Eval sessions](https://img.shields.io/badge/eval%20sessions-940-6E56CF)](docs/eval-report.md)
-[![Tools](https://img.shields.io/badge/tools-2-6E56CF)](#claudes-tools)
+[![Tools](https://img.shields.io/badge/tools-1-6E56CF)](#claudes-tool)
 [![npm packages shipped](https://img.shields.io/badge/npm%20packages%20shipped-0-6E56CF)](#install)
 
 [![TypeScript](https://img.shields.io/badge/TypeScript-7.0-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org)
@@ -22,7 +22,7 @@ A Claude Code mod for context management. It puts your messages back after every
 [![Mutation tests](https://img.shields.io/badge/mutation%20tests-Stryker-E74C3C)](https://stryker-mutator.io)
 [![prek](https://img.shields.io/badge/prek-enabled-F5A623)](https://github.com/j178/prek)
 
-[Install](#install) · [What it fixes](#what-it-fixes) · [Results](#results) · [What comes back](#what-comes-back-after-a-compaction) · [Claude's tools](#claudes-tools) · [Options](#options) · [Limits](#where-it-does-less) · [Development](#development)
+[Install](#install) · [What it fixes](#what-it-fixes) · [Results](#results) · [What comes back](#what-comes-back-after-a-compaction) · [Claude's tool](#claudes-tool) · [Options](#options) · [Limits](#where-it-does-less) · [Development](#development)
 
 </div>
 
@@ -49,23 +49,24 @@ recontext does that for Claude Code sessions. You don't have to mark anything as
 
 ## What it fixes
 
-| What goes wrong                                                            | What recontext does                                                                                        |
-| -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| A rule from your first message is now half a line in a summary             | Puts back what you typed word for word, with the time you sent it                                          |
-| Claude forgets what you picked in a dialog, or why you refused a tool call | Saves both and puts them back with your messages                                                           |
-| A subagent compacts and loses its brief                                    | Gives the subagent its own instructions back                                                               |
-| The summary drops the exact path, the decision and the reason for it       | Gives Claude a `checkpoint` tool for its own notes, which come back word for word                          |
-| Claude Code compacts by itself in the middle of an edit                    | Tells Claude at 70% to save its notes and at 85% to compact, so that it can finish what is half done first |
-| You start something new on top of an old, full conversation                | Has Claude decide whether it is separate work, and compact first if it is                                  |
-| Descriptions of tools you never use go out with every request              | Holds back built-in tools you haven't used for 30 days. Claude can still find them with one search         |
+| What goes wrong                                                            | What recontext does                                                                                |
+| -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| A rule from your first message is now half a line in a summary             | Puts back what you typed word for word, with the time you sent it                                  |
+| Claude forgets what you picked in a dialog, or why you refused a tool call | Saves both and puts them back with your messages                                                   |
+| A subagent compacts and loses its brief                                    | Gives the subagent its own instructions back                                                       |
+| A summary Claude doesn't control replaces the whole conversation           | Gives Claude a `clear` tool, so that it can start again with a note of its own                     |
+| Claude doesn't know what a long conversation costs                         | Tells it now and then, in tokens and dollars, next to the cost of a clear and a compaction         |
+| You start something new on top of an old, full conversation                | Has Claude decide whether it is separate work, and clear first if it is                            |
+| Descriptions of tools you never use go out with every request              | Holds back built-in tools you haven't used for 30 days. Claude can still find them with one search |
 
 ```mermaid
 flowchart LR
     you["What you type,<br>pick or refuse"] --> saved["Saved by recontext"]
     you --> chat["The conversation"]
-    notes["Claude's checkpoint"] --> saved
+    chat -->|Claude clears| note["Claude's note"]
     chat -->|window fills| summary["Claude Code's summary"]
-    summary --> next["Claude carries on"]
+    note --> next["Claude carries on"]
+    summary --> next
     saved -->|word for word| next
 ```
 
@@ -102,13 +103,14 @@ What the tests don't show:
 - Nearly all of the gain comes from one rule about format, "one bullet each and nothing else". Other mistakes were about as common with recontext (9 of 150 runs) as without (6 of 119).
 - The 150 runs cover five versions. The current one passed 25 of 30, which is not enough by itself to rule out chance (p = 0.08).
 - Opus 5.6 passed all 12 of its runs of the first test, 7 with recontext and 5 without. Long sessions on Opus or on a 1M window have not been tested.
-- Nudges and checkpoints showed no gain, and in the terminal they took time: 151 seconds per session, against 119 with only your words put back and 104 without recontext.
+- Up to version 0.2.1 Claude was told to save checkpoints and to compact. That showed no gain, and in the terminal it took time: 151 seconds per session, against 119 with only your words put back and 104 without recontext.
+- `clear` has replaced both, and nobody has compared it with a compaction yet. Claude has used it by itself in three live sessions, two on Haiku and one on Opus.
 
 [docs/eval-report.md](docs/eval-report.md) has every comparison, also the ones recontext lost, and [evals/README.md](evals/README.md) explains how to run them yourself. [docs/evidence.md](docs/evidence.md) gives the research behind each choice, what argues against it, and what nobody has measured.
 
 ## What comes back after a compaction
 
-After every compaction, including automatic ones and `/compact`, Claude gets these back word for word, each with the time you sent it:
+After every compaction, including automatic ones and `/compact`, and after every clear by Claude, it gets these back word for word, each with the time you sent it:
 
 - What you typed, including the text after a slash command
 - What you picked or wrote in a question dialog
@@ -118,30 +120,34 @@ Messages the compaction already kept are not repeated. A subagent gets its own i
 
 A message keeps its full text up to 20,000 characters, and beyond that its first and last 10,000. Past 40,000 characters in total, the oldest long messages are cut to their first and last 2,000, and then the oldest are dropped. Every cut is marked. Messages from other agents, plugins and schedules are not saved.
 
-Claude's latest checkpoint comes back too. If Claude worked on after saving it, only its constraints and facts do, because the rest is out of date.
+After a clear, Claude's note comes behind your messages, together with the path of the old transcript, so that Claude can search it.
 
-## Claude's tools
+## Claude's tool
 
-`checkpoint` saves the goal, your constraints, the state, the facts a summary would lose and the next step. The latest one goes back into the conversation after any compaction.
+`clear` empties the context and starts again with a note Claude writes: the next step, what is done and what proves it, decisions with their reasons, what failed, and the paths that matter. Files stay as they are, and the old conversation stays on disk.
 
-`compact` saves a checkpoint and compacts. Claude can call it at any size, and does best between separate pieces of work. It runs once Claude has ended its turn and no background agent is working, and then Claude is resumed. If you send a message first or press Esc, or something else compacts the conversation, the queued compaction is dropped.
+Claude can call it at any size, and does best between separate pieces of work. It runs once Claude has ended its turn and no background agent is working, and then Claude is resumed. If you send a message first or press Esc, or something else compacts the conversation, the queued clear is dropped. After a clear or a compaction Claude can't clear again until 20k new tokens have come in.
 
-Right after any compaction Claude can't start another one, until 20k new tokens have come in. If it ends its turn over that, recontext resumes it.
+Claude Code still compacts by itself when the window is full. That is the fallback.
 
-### When Claude is told to use them
+### When Claude is told about it
 
-Claude gets one nudge per level, right behind a tool result. Each one opens with an order and its reason, then lists the steps in the order to do them.
+After every 72k new tokens Claude gets one reminder, behind a tool result or with your next request. This one came after a step on Opus 5.6:
 
-| Level   | Default | What Claude is told                                               |
-| ------- | ------- | ----------------------------------------------------------------- |
-| Save    | 70%     | Finish what is half done, save a checkpoint, carry on             |
-| Compact | 85%     | Finish what is half done, compact with a checkpoint, end the turn |
+```text
+<context_reminder>
+Your context holds 96k tokens, and every request reads all of it again, for about $0.02 each time. There is room to go on, so nothing has to be cut short.
 
-Percentages count towards the point where Claude Code compacts by itself, not the whole window. On a 1M model that point is about 367k tokens by default, so the levels fall near 257k and 312k. recontext follows `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` when you set it.
+- **Clear it yourself:** call mcp__recontext__clear with a note you write. You restart at about 30k tokens with your note and the user's own messages. It costs the user about $0.19.
+- **Leave it:** Claude Code compacts the conversation when the context is full. You restart at about 48k tokens with a summary you do not control. It costs the user about $0.43.
 
-### When you start something new
+**When this piece of work is finished and checked, and the next one needs little of what is in your context, clear before you start it.** In the middle of a piece of work, or when little is left to do, carry on.
+</context_reminder>
+```
 
-When you send a new request and the context holds at least 72k tokens, Claude has to decide first whether it is separate work. If so, it compacts before it starts. The question comes back only after the context has grown by a quarter of the compaction point.
+With a new request, Claude is asked to decide first whether it is separate work. If so, it clears before it starts.
+
+The dollars come from your own session. recontext works out the price per token from what Claude Code says the first requests cost, and until three of them agree the reminder names tokens only. On a subscription you don't pay these amounts, but they show the proportions.
 
 ## Tools you don't use
 
@@ -155,7 +161,7 @@ Claude Code sends the description of every loaded tool with each request. recont
 
 ## Commands you can run
 
-`/recontext` shows how many compactions Claude chose, how many were automatic and how many were yours. If most are automatic, lower `compactPercent`. It also lists the tools held back and how many tokens that saves. Only counts, tool names and dates are stored.
+`/recontext` shows how often Claude cleared its context, and how many compactions were automatic and how many were yours. It also lists the tools held back and how many tokens that saves. Only counts, tool names and dates are stored.
 
 `/recontext:flight-plan`, followed by your request, has Claude settle what done means and how to prove it, pick one of eight routes, work in pieces that one check can settle, and test the result against everything you said. The routes are an answer, a fault, something new, a refactor, a review, a decision, a text, and a change to files or systems in use.
 
@@ -163,19 +169,15 @@ Only you can start the flight plan. In our tests Claude did no better with it th
 
 ## Options
 
-| Option           | Default | What it does                                                           |
-| ---------------- | ------- | ---------------------------------------------------------------------- |
-| `savePercent`    | `70`    | Percent at which Claude is told to save a checkpoint                   |
-| `compactPercent` | `85`    | Percent at which Claude is told to compact                             |
-| `unusedDays`     | `30`    | Days without use before a built-in tool is held back. `0` turns it off |
-
-`savePercent` must be below `compactPercent`. If it isn't, both defaults apply.
+| Option       | Default | What it does                                                           |
+| ------------ | ------- | ---------------------------------------------------------------------- |
+| `unusedDays` | `30`    | Days without use before a built-in tool is held back. `0` turns it off |
 
 ## Where it does less
 
-On a Team or Enterprise login, or a machine with managed settings, Claude Code does not run hooks on compactions or tool batches for mods you install yourself. There recontext gives no nudges, holds no tools back and puts nothing back after a compaction. It works once your organization installs it.
+On a Team or Enterprise login, or a machine with managed settings, Claude Code does not run hooks on compactions or tool batches for mods you install yourself. There recontext gives no reminders after a step, holds no tools back and puts nothing back after a compaction. It works once your organization installs it.
 
-In `claude -p` runs a mod can't compact, so Claude gets neither tool and no nudge. What you said still comes back after every compaction. In our tests checkpoints there cost up to 12% more and helped nothing.
+In `claude -p` runs a mod can't clear, so Claude gets no tool and no reminders. What you said still comes back after every compaction.
 
 The hooks themselves take next to no time. recontext hears about each step once, however many tools ran in it, and makes one free call to Claude Code. A finished turn costs nothing. [docs/evidence.md](docs/evidence.md#speed) has the measurements.
 

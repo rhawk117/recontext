@@ -57,6 +57,6 @@ Claude sees the queries but not the right results, which come from DuckDB and st
 
 ## What this cannot test
 
-`claude plugin eval` runs Claude Code without a terminal and with one request per run. There recontext offers no tools, sends no nudges, asks nothing about separate work and never resumes Claude, so only the mod tests cover all that (`make test-mod`). What it measures is the note after a compaction, with the user's own words. Tools held back after 30 days are not covered either, because every run starts without a history.
+`claude plugin eval` runs Claude Code without a terminal and with one request per run. There recontext offers no tool, sends no reminders and never clears the context or resumes Claude, so only the mod tests cover all that (`make test-mod`). What it measures is the note after a compaction, with the user's own words. Tools held back after 30 days are not covered either, because every run starts without a history.
 
 The saved transcript of the session is blocked during an eval. Claude looks up lost instructions there, which it did in `long-brief`, so a run without recontext can fail there and succeed in normal use.
