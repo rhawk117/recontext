@@ -1,9 +1,9 @@
 <div align="center">
 
-# recontext
+# recontext: context management for Claude Code
 
 **Claude clears its own context between two pieces of work, and gets your own words back every time.**<br>
-A Claude Code mod for context management. It tells Claude what a long conversation costs, lets it start again with a note of its own, and puts your messages back word for word after every clear and every compaction. It also stops loading built-in tools you never use.
+A Claude Code mod, installed as a plugin, that manages the context window. It tells Claude what a long conversation costs, lets it start again with a note of its own instead of waiting for auto-compact, and puts your messages back word for word after every clear and every compaction. It also stops loading built-in tools you never use.
 
 [![CI](https://img.shields.io/github/actions/workflow/status/rhawk117/recontext/ci.yml?event=pull_request&label=CI&logo=githubactions&logoColor=white)](https://github.com/rhawk117/recontext/actions/workflows/ci.yml)
 [![Code scanning](https://img.shields.io/github/actions/workflow/status/rhawk117/recontext/code-scanning.yml?event=push&label=code%20scanning&logo=githubactions&logoColor=white)](https://github.com/rhawk117/recontext/actions/workflows/code-scanning.yml)
@@ -22,7 +22,7 @@ A Claude Code mod for context management. It tells Claude what a long conversati
 [![Mutation tests](https://img.shields.io/badge/mutation%20tests-Stryker-E74C3C)](https://stryker-mutator.io)
 [![prek](https://img.shields.io/badge/prek-enabled-F5A623)](https://github.com/j178/prek)
 
-[Install](#install) · [What it fixes](#what-it-fixes) · [Results](#results) · [What comes back](#what-comes-back-after-a-compaction) · [Claude's tool](#claudes-tool) · [Options](#options) · [Limits](#where-it-does-less) · [Development](#development)
+[Install](#install) · [What it fixes](#what-it-fixes) · [Results](#results) · [What comes back](#what-comes-back-after-a-compaction) · [Claude's tool](#claudes-tool) · [Options](#options) · [Limits](#where-it-does-less) · [Questions](#questions) · [Development](#development)
 
 </div>
 
@@ -38,9 +38,9 @@ A Claude Code mod for context management. It tells Claude what a long conversati
 
 </div>
 
-## Why it exists
+## Why Claude Code forgets your instructions
 
-When a conversation gets long, Claude Code replaces most of it with a summary, also in the middle of a job. Your rules are in there too, reworded or left out. Studies measured what that costs, and what clearing at a better moment saves:
+When the context window fills up, auto-compact replaces most of the conversation with a summary, also in the middle of a job. Your rules are in there too, reworded or left out. Studies measured what that costs, and what clearing at a better moment saves:
 
 - In [Governance Decay](https://arxiv.org/html/2606.22528v2), compaction raised the rate of rule violations from 0% to 30% over 1,323 runs. Putting the rules back word for word returned it to 0%.
 - In [Lost in Context Compaction](https://arxiv.org/html/2608.11242), summaries kept 17% of the side constraints on average. Keeping them in a list of their own saved over 90%.
@@ -194,6 +194,26 @@ On a Team or Enterprise login, or a machine with managed settings, Claude Code d
 In `claude -p` runs a mod can't clear, so Claude gets no tool and no reminders. What you said still comes back after every compaction.
 
 The hooks themselves take next to no time. recontext hears about each step once, however many tools ran in it, and makes one free call to Claude Code. A finished turn costs nothing. [docs/evidence.md](docs/evidence.md#speed) has the measurements.
+
+## Questions
+
+### Why does Claude Code forget instructions after compaction?
+
+Compaction replaces the conversation with a summary, so a rule you typed survives only the way the summary words it. Claude Code [reads your project's CLAUDE.md again](https://code.claude.com/docs/en/memory) after a compaction, but not what you said in the chat. recontext puts that back word for word.
+
+### Should I use `/clear` or `/compact`?
+
+`/compact` keeps a summary, and making it costs a request that reads the whole conversation. `/clear` keeps nothing of the conversation. recontext adds a third way: Claude clears between two pieces of work, with a note it writes and your own messages word for word.
+
+Both commands still work. Your messages come back after `/compact`, but not after your own `/clear`, which starts empty.
+
+### Do I have to turn off auto-compact?
+
+No, leave it on. It is the fallback for when the context window fills up before Claude has cleared, and your messages come back after it too.
+
+### Does it replace CLAUDE.md?
+
+No. recontext keeps what you said in one conversation, and none of it goes over to a new one. Rules for every session belong in CLAUDE.md.
 
 ## Development
 
