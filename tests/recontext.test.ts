@@ -45,9 +45,6 @@ describe('recontext', () => {
         expect(first.additionalContext?.[0]).toContain(
             'restart at about 31k tokens with your note',
         );
-        expect(first.additionalContext?.[0]).toContain(
-            'costs the user about $',
-        );
         expect(second.additionalContext).toBeUndefined();
         expect(third.additionalContext?.[0]).toContain('holds 162k tokens');
     });

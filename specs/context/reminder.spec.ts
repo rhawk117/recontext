@@ -4,12 +4,14 @@ import { describe, expect } from 'vitest';
 import { composeReminder } from '../../src/core/context/reminder.ts';
 import type { Situation } from '../../src/core/context/reminder.ts';
 
+const MILLION = 1_000_000;
+
 const LARGE: Situation = {
     occasion: 'step',
     tokens: 267_000,
     startTokens: 45_000,
     messageCharacters: 20_000,
-    price: { input: 4, output: 20, read: 0.2 },
+    price: { fresh: 4 / MILLION, read: 0.2 / MILLION },
     ttl: '1h',
 };
 
@@ -58,7 +60,7 @@ describe('composeReminder', { tags: ['core', 'unit'] }, () => {
     });
 
     test('does not round a small price down to nothing', () => {
-        const cheap = { input: 0.1, output: 0.5, read: 0.01 };
+        const cheap = { fresh: 0.1 / MILLION, read: 0.01 / MILLION };
 
         expect(composeReminder({ ...SMALL, price: cheap })).toContain(
             'for less than $0.01 each time',

@@ -2,8 +2,10 @@ import { mock } from 'claude-code/testing';
 import type { MockClock } from 'claude-code/testing';
 import type {
     ContextCategory,
+    ModelUsage,
     On,
     SessionContextBreakdown,
+    SessionCost,
     SessionMessage,
 } from 'claude-code';
 
@@ -20,7 +22,15 @@ interface Situation {
     readonly tokens: number;
 }
 
+interface Ledger {
+    cost: SessionCost;
+    model: string;
+    lastRequest: ModelUsage | null;
+    readonly breakdowns: string[];
+}
+
 interface Host {
+    readonly ledger: Ledger;
     readonly clock: MockClock;
     readonly context: { tokens: number | null; startedAt: number };
     readonly reminders: readonly string[];
@@ -89,6 +99,12 @@ const BREAKDOWN: SessionContextBreakdown = {
 
 export function fakeHost(on: On, { tokens }: Situation): Host {
     const context: Host['context'] = { tokens, startedAt: 0 };
+    const ledger: Ledger = {
+        cost: { usd: 0 },
+        model: 'claude-opus-5-6',
+        lastRequest: null,
+        breakdowns: [],
+    };
     const reminders: string[] = [];
     const prompts: string[] = [];
     const notes: string[] = [];
@@ -104,18 +120,24 @@ export function fakeHost(on: On, { tokens }: Situation): Host {
 
         return { value: { tool: `mcp__recontext__${e.name}` } };
     });
-    on('session.usage', () => {
+    on('session.usage', (_api, e) => {
         const size = context.tokens === null ? {} : { tokens: context.tokens };
+        const { cost, model, lastRequest: apiUsage } = ledger;
+        const breakdown = { ...BREAKDOWN, model, apiUsage };
+        const asked = e.breakdown == null ? {} : { breakdown };
+
+        ledger.breakdowns.push(e.breakdown ?? 'none');
 
         return {
             value: {
                 startedAt: context.startedAt,
-                context: { ...size, window: 400_000, breakdown: BREAKDOWN },
+                context: { ...size, window: 400_000, ...asked },
                 rateLimits: [],
+                cost,
+                promptCache: { isWarm: true, ttl: '1h' },
             },
         };
     });
-    on('session.model', () => ({ value: 'claude-opus-5-6' }));
     on('session.info', () => ({ value: { transcriptPath: '/old.jsonl' } }));
     on('session.load', (_api, e) => {
         loaded.push(...(e.messages ?? []).map(({ text }) => text));
@@ -150,6 +172,7 @@ export function fakeHost(on: On, { tokens }: Situation): Host {
     return {
         clock,
         context,
+        ledger,
         reminders,
         prompts,
         notes,

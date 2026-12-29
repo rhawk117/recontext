@@ -6,6 +6,7 @@ import {
     NOT_MEASURED,
 } from '../core/context/growth';
 import type { Occasion } from '../core/context/growth';
+import { addRequest, needsRequests } from './pricing';
 
 export interface Reading {
     readonly session: number;
@@ -43,7 +44,13 @@ export async function noteFreedContext($: EngineInterface): Promise<void> {
 }
 
 export async function readContext($: EngineInterface): Promise<Reading> {
-    const { startedAt, context } = await $.session.usage();
+    const usage = await $.session.usage(
+        needsRequests() ? { breakdown: 'summary' } : {},
+    );
+    const { startedAt, context } = usage;
+
+    addRequest(usage);
+
     const tokens = context.tokens ?? NOT_MEASURED;
     const first = firstTokens.get(startedAt) ?? tokens;
 

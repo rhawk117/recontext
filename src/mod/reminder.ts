@@ -2,14 +2,13 @@ import type { ContextCategory, EngineInterface } from 'claude-code';
 
 import { estimateStart } from '../core/context/growth';
 import type { Occasion } from '../core/context/growth';
-import { findPrice } from '../core/context/price';
+import { DEFAULT_TTL } from '../core/context/price';
 import { composeReminder } from '../core/context/reminder';
 import { countCharacters } from '../core/memory/message_log';
 import { hasReminders, readContext, takeReminder } from './context';
 import type { Reading } from './context';
 import { readMessages } from './memory';
-
-const DEFAULT_TTL = '1h';
+import { readPrice } from './pricing';
 
 function countListed(categories: readonly ContextCategory[]): number {
     return categories
@@ -22,9 +21,8 @@ async function describeSituation(
     { tokens, firstTokens }: Reading,
     occasion: Occasion,
 ): Promise<string> {
-    const [{ context, promptCache }, model, log] = await Promise.all([
+    const [{ context, promptCache }, log] = await Promise.all([
         $.session.usage({ breakdown: 'summary' }),
-        $.session.model(),
         readMessages($),
     ]);
 
@@ -35,7 +33,7 @@ async function describeSituation(
         tokens,
         startTokens: estimateStart(firstTokens, listed),
         messageCharacters: countCharacters(log.messages),
-        price: findPrice(model),
+        price: readPrice(context.breakdown?.model ?? ''),
         ttl: promptCache?.ttl ?? DEFAULT_TTL,
     });
 }
