@@ -1,6 +1,6 @@
 {
     "name": "recontext",
-    "version": "0.2.1",
+    "version": "0.3.0",
     "description": "Tells Claude what its context costs and lets it clear the context itself, with a note it writes. Puts your own words back after every clear and compaction, and holds back built-in tools nobody uses.",
     "homepage": "https://github.com/rhawk117/recontext",
     "repository": "https://github.com/rhawk117/recontext",

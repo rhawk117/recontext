@@ -1,6 +1,6 @@
 {
     "name": "recontext",
-    "version": "0.2.1",
+    "version": "0.3.0",
     "private": true,
     "description": "Development tooling for the recontext Claude Code mod.",
     "license": "Apache-2.0",
