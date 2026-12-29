@@ -14,19 +14,30 @@ import { describeError } from './errors';
 import { startOver } from './memory';
 
 let current: ActionState = NO_ACTION;
+let isOwnStep = false;
 
 export function queueAction(action: Action): void {
     current = { status: 'queued', action };
+    isOwnStep = true;
 }
 
-export function noteWork(): void {
-    current = carryOn(current);
+export function endStep(): boolean {
+    const wasOwnStep = isOwnStep;
+
+    isOwnStep = false;
+
+    if (!wasOwnStep) {
+        current = carryOn(current);
+    }
+
+    return wasOwnStep;
 }
 
 export function clearAction(): ActionState {
     const previous = current;
 
     current = NO_ACTION;
+    isOwnStep = false;
 
     return previous;
 }

@@ -95,10 +95,31 @@ describe('clearing', () => {
         host.context.tokens = 33_000;
         await $.tool.call(CLEAR);
         await $.classic.PostToolBatch(STEP);
+        await $.classic.PostToolBatch(STEP);
         await $.session.state({ status: 'idle' });
         await host.clock.settle();
 
         expect([host.loaded, host.prompts]).toEqual([[], []]);
+    });
+
+    test('takes the step that called clear as its own, also from a script', async ($, on) => {
+        const host = fakeHost(on, { tokens: 90_000 });
+
+        await $.session.start(SESSION);
+        await $.session.compact({ trigger: 'auto', messages: [SUMMARY] });
+        host.context.tokens = 33_000;
+        await $.tool.call(CLEAR);
+        host.context.tokens = 120_000;
+
+        const step = await $.classic.PostToolBatch(STEP);
+
+        await $.session.state({ status: 'idle' });
+        await host.clock.settle();
+
+        expect(step.additionalContext).toBeUndefined();
+        expect(host.prompts).toEqual([
+            expect.stringContaining('nothing was cleared'),
+        ]);
     });
 
     test('drops a queued clear when the user speaks first', async ($, on) => {

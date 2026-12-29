@@ -82,12 +82,19 @@ describe('recontext', () => {
         const host = fakeHost(on, { tokens: 90_000 });
 
         await $.session.start(SESSION);
-        await $.classic.PostToolBatch(STEP);
+
+        const first = await $.classic.PostToolBatch(STEP);
+
         await $.prompt.submit(TYPED);
 
         const next = await $.classic.PostToolBatch(STEP);
 
-        expect(host.reminders).toHaveLength(1);
+        expect(first.additionalContext?.[0]).toContain(
+            'When this piece of work is finished',
+        );
+        expect(host.reminders).toEqual([
+            expect.stringContaining('decide whether this request is separate'),
+        ]);
         expect(next.additionalContext).toBeUndefined();
     });
 

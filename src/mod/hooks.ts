@@ -1,8 +1,7 @@
 import type { EngineInterface, On, PromptSubmitInput } from 'claude-code';
 
 import { readContent, readText } from '../core/input';
-import { isOwnTool } from '../core/tool_names';
-import { clearAction, noteWork, runAction, startQueuedAction } from './actions';
+import { clearAction, endStep, runAction, startQueuedAction } from './actions';
 import { runUnawaited } from './errors';
 import { logAgentTask } from './memory';
 import {
@@ -21,15 +20,10 @@ function addContext(
     return { ...prompt, context: [...(prompt.context ?? []), reminder] };
 }
 
-async function followStep(
-    $: EngineInterface,
-    tools: readonly string[],
-): Promise<string | null> {
-    if (tools.some((tool) => isOwnTool(tool))) {
+async function followStep($: EngineInterface): Promise<string | null> {
+    if (endStep()) {
         return null;
     }
-
-    noteWork();
 
     return findReminder($, 'step');
 }
@@ -44,10 +38,7 @@ function registerTurnHooks(on: On): void {
             return next(e);
         }
 
-        const [answer, reminder] = await Promise.all([
-            next(e),
-            followStep($, tools),
-        ]);
+        const [answer, reminder] = await Promise.all([next(e), followStep($)]);
 
         if (reminder === null) {
             return answer;
